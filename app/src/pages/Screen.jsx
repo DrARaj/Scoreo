@@ -1,0 +1,264 @@
+// Projector. WebGL ShaderGradient background + GSAP-choreographed scenes.
+// Motion rules: ordinary scene changes travel LEFT (exit left, enter from the right, cut mid-motion);
+// the reveal RISES (upward = verdict); the leaderboard ARRIVES (scales down into place).
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { gsap } from 'gsap';
+import { configured, rpc, timed, usePoll, useNow, secondsLeft, qrSvg, pageUrl, applyBrand } from '../lib/api.js';
+import { Logos, Live, reduced } from '../ui.jsx';
+import SplitText from '../bits/SplitText.jsx';
+import BlurText from '../bits/BlurText.jsx';
+import ShinyText from '../bits/ShinyText.jsx';
+import StarBorder from '../bits/StarBorder.jsx';
+import CountUp from '../bits/CountUp.jsx';
+import ClickSpark from '../bits/ClickSpark.jsx';
+import './screen.css';
+
+const ShaderBg = lazy(() => import('./ShaderBg.jsx'));
+const url = pageUrl();
+const QR = qrSvg(url);
+const fmt = (n) => String(Math.round((+n || 0) * 10) / 10);
+const GOLD = ['#e6c083', '#c9965e', '#f3dfb5', '#ffffff'];
+
+export default function Screen() {
+  const [state] = usePoll(() => timed('get_state', {}), 1000, 0, configured);
+  const [results] = usePoll(() => rpc('get_results'), 2000, 0, configured);
+  useNow(250);
+  const ev = state?.event, t = state?.team;
+  useEffect(() => applyBrand(ev), [ev?.color_primary, ev?.color_accent]);
+  const rt = t && results?.teams.find((x) => x.id === t.id);
+  const left = t ? secondsLeft(t.closes_at) : 0;
+
+  // which scene the host wants; null = its data hasn't arrived yet (keep what's on screen)
+  let want = state ? { key: 'idle', kind: 'idle' } : null;
+  if (state && ev.screen === 'pitch' && t) want = { key: 'pitch' + t.id, kind: 'pitch', id: t.id };
+  if (state && ev.screen === 'voting' && t) want = { key: 'voting' + t.id, kind: 'voting', id: t.id };
+  if (state && ev.screen === 'reveal') want = rt && rt.revealed ? { key: 'reveal' + t.id, kind: 'reveal', id: t.id } : null;
+  if (state && ev.screen === 'leaderboard') want = results ? { key: 'board', kind: 'board' } : null;
+
+  const [shown, setShown] = useState(null);
+  const stage = useRef(null);
+  useEffect(() => {
+    if (!want || want.key === shown?.key) return;
+    if (!shown || reduced()) return setShown(want);
+    gsap.to(stage.current, { x: -160, autoAlpha: 0, duration: 0.38, ease: 'power4.in', onComplete: () => setShown(want) });
+  }, [want?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    if (!shown || !stage.current) return;
+    const from = shown.kind === 'reveal' ? { y: 160 } : shown.kind === 'board' ? { scale: 1.14 } : { x: 200 };
+    gsap.fromTo(stage.current, { ...from, autoAlpha: 0 },
+      { x: 0, y: 0, scale: 1, autoAlpha: 1, duration: reduced() ? 0.01 : 0.62, ease: 'power4.out' });
+  }, [shown?.key]);
+
+  // safety net: if this laptop can't run the shader smoothly (no GPU / acceleration off), drop to a static gradient
+  const [gpuOk, setGpuOk] = useState(true);
+  useEffect(() => {
+    let n = 0, raf, t0 = 0;
+    const f = (ts) => { if (!t0) t0 = ts; n++; if (ts - t0 < 3000) raf = requestAnimationFrame(f); else if (n / 3 < 30) setGpuOk(false); };
+    const start = setTimeout(() => { raf = requestAnimationFrame(f); }, 4000); // let the shader warm up first
+    return () => { clearTimeout(start); cancelAnimationFrame(raf); };
+  }, []);
+
+  let mood = 'idle';
+  if (shown?.kind === 'voting') mood = left > 0 ? (left <= 10 ? 'urgent' : 'voting') : 'idle';
+  if (shown?.kind === 'reveal') mood = 'reveal';
+  if (shown?.kind === 'board') mood = 'leaderboard';
+
+  const [isFs, setFs] = useState(false);
+  useEffect(() => {
+    const k = (e) => { if (e.key === 'f' || e.key === 'F') toggleFs(); };
+    const c = () => setFs(!!document.fullscreenElement);
+    document.addEventListener('keydown', k); document.addEventListener('fullscreenchange', c);
+    return () => { document.removeEventListener('keydown', k); document.removeEventListener('fullscreenchange', c); };
+  }, []);
+
+  if (!configured) return <div className="scr"><div className="scr-stage"><h1 className="s-team">Connect config.js</h1></div></div>;
+  const team = shown?.id && shown.id === t?.id ? t : null;
+  const rteam = shown?.id ? results?.teams.find((x) => x.id === shown.id) : null;
+  const order = results && shown?.id ? results.teams.findIndex((x) => x.id === shown.id) + 1 : 0;
+
+  return (
+    <div className="scr">
+      {!reduced() && gpuOk && <Suspense fallback={null}><ShaderBg mood={mood} /></Suspense>}
+      <div className="scr-scrim" />
+      <div className="scr-top">
+        <div className="scr-brand" style={{ visibility: shown?.kind === 'idle' ? 'hidden' : 'visible' }}>
+          <Logos /><div><strong>{ev?.title}</strong><span>{ev?.subtitle}</span></div>
+        </div>
+        {shown && shown.kind !== 'idle' && <div className="mini-qr">Scan to vote<i dangerouslySetInnerHTML={{ __html: QR }} /></div>}
+      </div>
+      <main className="scr-stage" ref={stage} aria-live="polite">
+        {shown?.kind === 'idle' && <Idle ev={ev} />}
+        {shown?.kind === 'pitch' && team && <Pitch t={team} order={order} total={results?.teams.length} />}
+        {shown?.kind === 'voting' && team && <Voting t={team} left={left} judges={results?.jurors.length ?? 0} />}
+        {shown?.kind === 'reveal' && rteam && <Reveal t={rteam} weight={results.event.jury_weight} />}
+        {shown?.kind === 'board' && results && <Board teams={results.teams} />}
+      </main>
+      {!isFs && <button className="btn" id="fs" onClick={toggleFs}>Full screen (F)</button>}
+    </div>
+  );
+}
+
+function toggleFs() {
+  return document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+}
+
+function Idle({ ev }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    if (reduced()) return;
+    const ctx = gsap.context(() => {
+      gsap.from('.s-alpha', { scale: 0.6, rotate: -12, autoAlpha: 0, duration: 1.1, ease: 'power4.out' });
+      gsap.from('.s-qr', { x: 80, autoAlpha: 0, duration: 0.9, delay: 0.3, ease: 'power4.out' });
+    }, ref);
+    return () => ctx.revert();
+  }, []);
+  return (
+    <div className="s-idle" ref={ref}>
+      <div>
+        <img className="s-alpha" src="brand/alpha.png" alt="" />
+        <SplitText text={ev.title} tag="h1" textAlign="left" splitType="words" delay={90} duration={0.9} from={{ opacity: 0, y: 60 }} />
+        <ShinyText text={ev.subtitle} className="s-sub" color="#c9965e" shineColor="#fff4dc" speed={3.2} />
+        <p className="s-theme">&ldquo;Advancing Health through Innovation, Equity and Resilience&rdquo;</p>
+      </div>
+      <div className="s-qr">
+        <StarBorder as="div" color="#e6c083" thickness={3} radius={20} stars={2} glow={1} sparkle backgroundColor="#ffffff" textColor="#03314f" style={{ padding: 0 }}>
+          <div className="qr" dangerouslySetInnerHTML={{ __html: QR }} />
+        </StarBorder>
+        <p>Scan to vote</p><small>{url}</small>
+      </div>
+    </div>
+  );
+}
+
+function Pitch({ t, order, total }) {
+  return (
+    <div>
+      <p className="s-eyebrow">Now pitching</p>
+      <SplitText key={t.name} text={t.name} tag="h1" className="s-team" textAlign="left" delay={40} duration={0.8} from={{ opacity: 0, y: 80 }} />
+      {t.pitch && <BlurText text={t.pitch} className="s-pitch" animateBy="words" delay={60} />}
+      {order > 0 && <p className="s-meta">Team {order} of {total}</p>}
+    </div>
+  );
+}
+
+function Voting({ t, left, judges }) {
+  const pct = t.votes ? (t.invest / t.votes) * 100 : 0;
+  const closed = left <= 0;
+  const stampRef = useRef(null);
+  const numRef = useRef(null);
+  useLayoutEffect(() => {
+    if (closed && stampRef.current) gsap.fromTo(stampRef.current, { scale: 1.8, autoAlpha: 0, rotate: -14 }, { scale: 1, rotate: -5, autoAlpha: 1, duration: 0.5, ease: 'back.out(1.6)' });
+  }, [closed]);
+  useLayoutEffect(() => {
+    if (!closed && numRef.current && !reduced()) gsap.fromTo(numRef.current, { yPercent: -30, autoAlpha: 0.2 }, { yPercent: 0, autoAlpha: 1, duration: 0.3, ease: 'power3.out' });
+  }, [left]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="s-vote">
+      <div>
+        <p className="s-eyebrow">{closed ? 'Voting closed' : 'Would you invest?'}</p>
+        <SplitText key={t.name} text={t.name} tag="h1" className="s-team" textAlign="left" delay={30} duration={0.6} />
+        <div className="bars">
+          <div className="bar invest"><span>💰 Invest</span><div className="trk"><div className="fill" style={{ width: pct + '%' }} /></div>
+            <div className="val"><Live value={Math.round(pct)} />%<small><Live value={t.invest} /> {t.invest === 1 ? 'vote' : 'votes'}</small></div></div>
+          <div className="bar pass"><span>✋ Pass</span><div className="trk"><div className="fill" style={{ width: (t.votes ? 100 - pct : 0) + '%' }} /></div>
+            <div className="val"><Live value={t.votes ? 100 - Math.round(pct) : 0} />%<small><Live value={t.votes - t.invest} /> {t.votes - t.invest === 1 ? 'vote' : 'votes'}</small></div></div>
+        </div>
+        <div className="counts">
+          <div><b><Live value={t.votes} /></b><span>audience votes</span></div>
+          <div><b><Live value={t.jury_done} />/{judges}</b><span>judges scored</span></div>
+        </div>
+      </div>
+      {closed
+        ? <div style={{ width: '42vmin', textAlign: 'center' }}><span className="closed-stamp" ref={stampRef}>Locked</span></div>
+        : <div className="ring-lg" role="timer" aria-label={`${left} seconds left`}>
+            <svg viewBox="0 0 100 100"><circle className="trk" cx="50" cy="50" r="44" />
+              <circle className="arc" cx="50" cy="50" r="44" pathLength="100" strokeDasharray="100"
+                strokeDashoffset={100 - Math.min(100, (left / 60) * 100)} style={left <= 10 ? { stroke: '#ff7a5c' } : undefined} /></svg>
+            <b ref={numRef}>{left}</b>
+          </div>}
+    </div>
+  );
+}
+
+// KBC-style staged verdict: title, pause, bars, judges one by one, pause, final score + gold burst.
+function Reveal({ t, weight }) {
+  const [phase, setPhase] = useState(0);
+  const ref = useRef(null);
+  const spark = useRef(null);
+  useLayoutEffect(() => {
+    const r = reduced();
+    const ctx = gsap.context(() => {
+      const tl = gsap.timeline();
+      tl.from('.s-eyebrow, .s-team', { y: 50, autoAlpha: 0, stagger: 0.12, duration: r ? 0.01 : 0.6, ease: 'power4.out' })
+        .to({}, { duration: r ? 0 : 0.6 }) // stillness before the numbers
+        .call(() => setPhase(1))
+        .to('.bar .fill', { width: (i, el) => el.dataset.w + '%', duration: r ? 0.01 : 2.2, ease: 'power3.out' })
+        .call(() => setPhase(2))
+        .from('.judge', { y: 40, autoAlpha: 0, stagger: r ? 0 : 0.35, duration: r ? 0.01 : 0.5, ease: 'back.out(1.5)' })
+        .to({}, { duration: r ? 0 : 0.7 }) // the dramatic comma
+        .call(() => setPhase(3))
+        .from('.verdict > div', { y: 60, autoAlpha: 0, stagger: 0.15, duration: r ? 0.01 : 0.6, ease: 'power4.out' })
+        .call(() => {
+          const f = ref.current?.querySelector('.final b'), box = ref.current?.getBoundingClientRect();
+          if (!f || !box || r) return;
+          const b = f.getBoundingClientRect();
+          for (let i = 0; i < 3; i++) setTimeout(() => spark.current?.spark(b.left - box.left + b.width / 2, b.top - box.top + b.height / 2), i * 180);
+        }, null, '+=1.2');
+    }, ref);
+    return () => ctx.revert();
+  }, []);
+  const passPct = t.votes ? Math.round((100 - t.invest_pct) * 10) / 10 : 0;
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <ClickSpark ref={spark} sparkColor={GOLD} sparkCount={22} sparkRadius={140} sparkSize={30} shape="star" duration={1100} glow={0.8}>
+        <p className="s-eyebrow">The verdict</p>
+        <h1 className="s-team">{t.name}</h1>
+        <div className="bars">
+          <div className="bar invest"><span>💰 Invest</span><div className="trk"><div className="fill" data-w={t.invest_pct} style={{ transition: 'none' }} /></div>
+            <div className="val"><CountUp to={t.invest_pct} duration={2.2} startWhen={phase >= 1} />%<small>{t.invest} {t.invest === 1 ? 'vote' : 'votes'}</small></div></div>
+          <div className="bar pass"><span>✋ Pass</span><div className="trk"><div className="fill" data-w={passPct} style={{ transition: 'none' }} /></div>
+            <div className="val"><CountUp to={passPct} duration={2.2} startWhen={phase >= 1} />%<small>{t.pass} {t.pass === 1 ? 'vote' : 'votes'}</small></div></div>
+        </div>
+        <div className="judges">
+          {t.jury.length ? t.jury.map((j) => (
+            <div className="judge" key={j.juror}><span>{j.juror}</span><b><CountUp to={+j.total} duration={1} startWhen={phase >= 2} />/{+j.max_total}</b></div>
+          )) : <p className="s-meta">No jury scores were submitted.</p>}
+        </div>
+        <div className="verdict">
+          <div><span>Jury ({weight}%)</span><b><CountUp to={t.jury_pct} duration={1.2} startWhen={phase >= 3} /></b></div>
+          <div><span>Audience ({100 - weight}%)</span><b><CountUp to={t.invest_pct} duration={1.2} startWhen={phase >= 3} /></b></div>
+          <div className="final"><span>Final score</span>
+            <b><ShinyText color="#e6c083" shineColor="#ffffff" speed={2.4}><CountUp to={t.final} duration={1.6} startWhen={phase >= 3} /></ShinyText></b></div>
+        </div>
+      </ClickSpark>
+    </div>
+  );
+}
+
+// highest final first; a tie goes to the higher jury score
+function Board({ teams }) {
+  const ranked = teams.filter((x) => x.revealed).sort((a, b) => b.final - a.final || b.jury_pct - a.jury_pct);
+  const leftCount = teams.length - ranked.length;
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const ctx = gsap.context(() => {
+      gsap.from('.board li:not(.head)', { y: 50, autoAlpha: 0, stagger: { each: 0.09, from: 'end' }, duration: reduced() ? 0.01 : 0.6, ease: 'power4.out', delay: 0.3 });
+    }, ref);
+    return () => ctx.revert();
+  }, [ranked.map((x) => x.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div ref={ref}>
+      <p className="s-eyebrow">{leftCount ? `Standings so far (${leftCount} still to pitch)` : 'Final standings'}</p>
+      <ol className="board">
+        <li className="head"><span /><span>Team</span><span className="n">Jury</span><span className="n">Audience</span><span className="n">Final</span></li>
+        {ranked.map((x, i) => (
+          <li key={x.id} className={i === 0 ? 'first' : ''}>
+            <span className="rank">{i + 1}</span><span className="name">{x.name}</span>
+            <span className="n">{fmt(x.jury_pct)}</span><span className="n">{fmt(x.invest_pct)}%</span>
+            <span className="n fin">{fmt(x.final)}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}

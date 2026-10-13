@@ -1,0 +1,152 @@
+// Runs supabase/schema.sql in an in-memory Postgres (PGlite) and checks the voting rules.
+// npm test
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const db = new PGlite();
+await db.exec(`create role anon nologin; create role authenticated nologin;`);
+await db.exec(readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'));
+
+// call a public function as the browser would (role anon)
+async function rpc(fn, ...args) {
+  const ph = args.map((_, i) => `$${i + 1}`).join(',');
+  await db.exec('set role anon');
+  try {
+    const r = await db.query(`select public.${fn}(${ph}) as v`, args);
+    return r.rows[0].v;
+  } finally {
+    await db.exec('reset role');
+  }
+}
+const rejects = (p, re) => assert.rejects(p, re);
+const P = 'change-me';
+const dev = () => crypto.randomUUID();
+
+const teamA = await rpc('admin_save_team', P, null, 'HealthBot', 'AI triage', null);
+const teamB = await rpc('admin_save_team', P, null, 'CleanWater', 'Filters', null);
+const j1 = await rpc('admin_save_juror', P, null, 'Dr. One');
+const j2 = await rpc('admin_save_juror', P, null, 'Dr. Two');
+const tokens = Object.fromEntries((await rpc('admin_get', P)).jurors.map((j) => [j.id, j.token]));
+
+test('anon cannot touch tables directly', async () => {
+  await db.exec('set role anon');
+  try {
+    await rejects(db.query('select * from app.audience_votes'), /permission denied/);
+    await rejects(db.query('select * from app.event'), /permission denied/);
+  } finally { await db.exec('reset role'); }
+});
+
+test('wrong host password is refused', async () => {
+  await rejects(rpc('admin_open_voting', 'nope', teamA, 60), /wrong host password/);
+  await rejects(rpc('admin_get', ''), /wrong host password/);
+});
+
+test('cannot vote before voting opens', async () => {
+  await rejects(rpc('cast_vote', teamA, dev(), true), /voting is closed/);
+});
+
+test('one vote per device, locked', async () => {
+  await rpc('admin_open_voting', P, teamA, 60);
+  const d = dev();
+  assert.equal(await rpc('cast_vote', teamA, d, true), 'ok');
+  assert.equal(await rpc('cast_vote', teamA, d, false), 'already');
+  const s = await rpc('get_state', d);
+  assert.equal(s.team.my_vote, true, 'first vote kept');
+  assert.equal(s.team.open, true);
+  assert.equal(await rpc('cast_vote', teamA, dev(), true), 'ok');
+  assert.equal(await rpc('cast_vote', teamA, dev(), false), 'ok');
+  const live = (await rpc('get_state', null)).team;
+  assert.equal(live.votes, 3);
+  assert.equal(live.invest, 2, 'live invest count for the moving bars');
+});
+
+test('cannot vote for a team that is not current', async () => {
+  await rejects(rpc('cast_vote', teamB, dev(), true), /voting is closed/);
+});
+
+test('results hidden before reveal; reveal needs closed voting', async () => {
+  const r = await rpc('get_results');
+  const a = r.teams.find((t) => t.id === teamA);
+  assert.equal(a.votes, 3);
+  assert.equal(a.invest_pct, undefined, 'no spoilers');
+  await rejects(rpc('admin_reveal', P), /close voting before revealing/);
+});
+
+test('jury scores: validated, once per team', async () => {
+  const sc = (await rpc('jury_get', tokens[j1])).teams.find((t) => t.id === teamA);
+  assert.equal(sc.can_score, true);
+  await rejects(rpc('jury_submit', tokens[j1], teamA, JSON.stringify([11, 5, 5, 5])), /must be 0/);
+  await rejects(rpc('jury_submit', tokens[j1], teamA, JSON.stringify([5, 5])), /do not match/);
+  await rejects(rpc('jury_submit', 'bad-token', teamA, JSON.stringify([5, 5, 5, 5])), /invalid jury link/);
+  await rejects(rpc('jury_submit', tokens[j1], teamB, JSON.stringify([5, 5, 5, 5])), /not started/);
+  assert.equal(await rpc('jury_submit', tokens[j1], teamA, JSON.stringify([10, 10, 10, 10])), 'ok');
+  assert.equal(await rpc('jury_submit', tokens[j1], teamA, JSON.stringify([0, 0, 0, 0])), 'already');
+  assert.equal(await rpc('jury_submit', tokens[j2], teamA, JSON.stringify([5, 5, 5, 5])), 'ok');
+});
+
+test('votes cannot be edited or deleted, even by the db owner', async () => {
+  await rejects(db.query('update app.audience_votes set invest = false'), /votes are final/);
+  await rejects(db.query('delete from app.jury_scores'), /votes are final/);
+});
+
+test('close, extend, reopen, reveal and the maths', async () => {
+  await rpc('admin_close_now', P);
+  await rejects(rpc('cast_vote', teamA, dev(), true), /voting is closed/);
+  await rpc('admin_extend', P, 30);                 // reopens for 30 s
+  assert.equal(await rpc('cast_vote', teamA, dev(), true), 'ok'); // 3 invest, 1 pass
+  await rpc('admin_close_now', P);
+  await rpc('admin_reveal', P);
+  const a = (await rpc('get_results')).teams.find((t) => t.id === teamA);
+  assert.equal(a.invest, 3);
+  assert.equal(a.pass, 1);
+  assert.equal(a.invest_pct, 75);
+  assert.equal(a.jury_pct, 75);                     // (100% + 50%) / 2
+  assert.equal(a.final, 75);                        // 75*.7 + 75*.3
+  assert.equal(a.jury.length, 2);
+  await rejects(rpc('jury_submit', tokens[j1], teamA, JSON.stringify([1, 1, 1, 1])), /already|revealed/);
+  await rejects(rpc('admin_open_voting', P, teamA, 60), /already revealed/);
+});
+
+test('ballot export only includes revealed teams; device ids hashed', async () => {
+  const b = await rpc('get_ballots');
+  assert.equal(b.audience.length, 4);
+  assert.equal(b.audience[0].device.length, 10);
+  assert.equal(b.jury.length, 2);
+});
+
+test('moving to next team closes open voting', async () => {
+  await rpc('admin_open_voting', P, teamB, 60);
+  await rpc('admin_set_screen', P, 'pitch', teamA);
+  const s = await rpc('get_state', null);
+  assert.equal(s.team.id, teamA);
+  const b = (await rpc('admin_get', P)).team_rows.find((t) => t.id === teamB);
+  assert.ok(new Date(b.closes_at) <= new Date(s.now));
+});
+
+test('teams/jurors with votes cannot be deleted; every action is logged', async () => {
+  await rejects(rpc('admin_delete_team', P, teamA), /cannot be deleted/);
+  await rejects(rpc('admin_delete_juror', P, j1), /cannot be removed/);
+  const actions = (await rpc('get_results')).log.map((l) => l.action);
+  for (const a of ['voting_opened', 'voting_closed_early', 'voting_extended', 'revealed', 'jury_submit'])
+    assert.ok(actions.includes(a), a);
+});
+
+test('criteria validation', async () => {
+  const bad = JSON.stringify([{ name: '', max: 10 }]);
+  await rejects(rpc('admin_set_event', P, 'T', 'S', null, null, null, 70, bad), /criterion/);
+  await rejects(rpc('admin_set_event', P, 'T', 'S', null, null, null, 120, JSON.stringify([{ name: 'X', max: 10 }])), /0–100/);
+});
+
+test('reset wipes votes and is logged', async () => {
+  await rejects(rpc('admin_reset_all', P, 'yes'), /RESET/);
+  await rpc('admin_reset_all', P, 'RESET');
+  const r = await rpc('get_results');
+  assert.ok(r.teams.every((t) => t.votes === 0 && !t.revealed));
+  assert.equal(r.log[0].action, 'RESET_ALL');
+  // trigger protection is back on after the reset
+  await rpc('admin_open_voting', P, teamB, 60);
+  await rpc('cast_vote', teamB, dev(), true);
+  await rejects(db.query('delete from app.audience_votes'), /votes are final/);
+});

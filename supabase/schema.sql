@@ -1,0 +1,541 @@
+-- =====================================================================
+-- Pitch Poll — paste this whole file into Supabase → SQL Editor → Run.
+-- >>> BEFORE RUNNING: change the host password on the line marked below <<<
+--
+-- Tables live in the private schema `app` (never exposed to the API).
+-- Browsers can only call the `public` functions at the bottom.
+-- =====================================================================
+
+create schema if not exists app;
+revoke all on schema app from public;
+
+-- ---------- tables ----------------------------------------------------
+
+create table app.event (
+  id            int primary key default 1 check (id = 1),
+  title         text not null default 'Public Health Innovation Challenge',
+  subtitle      text not null default 'ACIES 2026 · 9th Annual Conclave · IIPH Gandhinagar',
+  logo_url      text,
+  color_primary text not null default '#03314f',
+  color_accent  text not null default '#c9965e',
+  jury_weight   int  not null default 70 check (jury_weight between 0 and 100),
+  criteria      jsonb not null default
+    '[{"name":"Innovation","max":10},{"name":"Public-health impact","max":10},{"name":"Feasibility","max":10},{"name":"Scalability","max":10}]',
+  current_team  int,
+  screen        text not null default 'idle'
+                check (screen in ('idle','pitch','voting','reveal','leaderboard')),
+  host_hash     text not null
+);
+
+create table app.teams (
+  id         serial primary key,
+  name       text not null,
+  pitch      text not null default '',
+  position   int  not null default 0,
+  opened_at  timestamptz,
+  closes_at  timestamptz,
+  revealed   boolean not null default false
+);
+
+create table app.jurors (
+  id       serial primary key,
+  name     text not null,
+  token    text not null unique default replace(gen_random_uuid()::text, '-', ''),
+  position int  not null default 0
+);
+
+create table app.audience_votes (
+  team_id    int  not null references app.teams(id) on delete restrict,
+  device_id  uuid not null,
+  invest     boolean not null,
+  created_at timestamptz not null default now(),
+  primary key (team_id, device_id)
+);
+
+create table app.jury_scores (
+  team_id    int not null references app.teams(id) on delete restrict,
+  juror_id   int not null references app.jurors(id) on delete restrict,
+  scores     jsonb not null,          -- [{"name":"Innovation","max":10,"score":8}, ...]
+  total      numeric not null,
+  max_total  numeric not null check (max_total > 0),
+  created_at timestamptz not null default now(),
+  primary key (team_id, juror_id)
+);
+
+create table app.audit_log (
+  id     bigserial primary key,
+  at     timestamptz not null default now(),
+  action text not null,
+  detail text not null default ''
+);
+
+alter table app.event          enable row level security;
+alter table app.teams          enable row level security;
+alter table app.jurors         enable row level security;
+alter table app.audience_votes enable row level security;
+alter table app.jury_scores    enable row level security;
+alter table app.audit_log      enable row level security;
+
+-- >>> CHANGE THIS PASSWORD <<<
+insert into app.event (host_hash)
+values (encode(sha256(convert_to('change-me', 'UTF8')), 'hex'));
+
+-- ---------- votes are append-only --------------------------------------
+-- Nobody (not even the host functions) can edit or delete a vote.
+-- Only admin_reset_all (rehearsal wipe, publicly logged) sets the bypass flag.
+
+create function app.forbid_change() returns trigger
+language plpgsql as $$
+begin
+  if coalesce(current_setting('app.allow_wipe', true), '') <> 'on' then
+    raise exception 'votes are final and cannot be changed';
+  end if;
+  return old;
+end $$;
+
+create trigger audience_votes_final before update or delete on app.audience_votes
+  for each row execute function app.forbid_change();
+create trigger jury_scores_final before update or delete on app.jury_scores
+  for each row execute function app.forbid_change();
+
+-- ---------- helpers (private) -----------------------------------------
+
+create function app.require_host(_pass text) returns void
+language plpgsql security definer set search_path = app, pg_temp as $$
+begin
+  if not exists (select 1 from event
+                 where host_hash = encode(sha256(convert_to(coalesce(_pass, ''), 'UTF8')), 'hex')) then
+    raise exception 'wrong host password';
+  end if;
+end $$;
+
+create function app.log(_action text, _detail text default '') returns void
+language sql security definer set search_path = app, pg_temp as $$
+  insert into audit_log (action, detail) values (_action, coalesce(_detail, ''));
+$$;
+
+create function app.team_label(_team int) returns text
+language sql stable security definer set search_path = app, pg_temp as $$
+  select coalesce((select name from teams where id = _team), '#' || _team);
+$$;
+
+-- Per-team numbers. Public output only exposes these for revealed teams.
+create function app.team_stats() returns table (
+  team_id int, invest int, pass int, invest_pct numeric,
+  jury_pct numeric, jurors_scored int, final numeric
+)
+language sql stable security definer set search_path = app, pg_temp as $$
+  with a as (
+    select team_id,
+           count(*) filter (where invest)::int     as invest,
+           count(*) filter (where not invest)::int as pass
+    from audience_votes group by team_id
+  ), j as (
+    select team_id, avg(total / max_total * 100) as jury_pct, count(*)::int as n
+    from jury_scores group by team_id
+  ), w as (select jury_weight from event)
+  select t.id,
+         coalesce(a.invest, 0), coalesce(a.pass, 0),
+         round(case when coalesce(a.invest + a.pass, 0) = 0 then 0
+                    else a.invest * 100.0 / (a.invest + a.pass) end, 1),
+         round(coalesce(j.jury_pct, 0), 1),
+         coalesce(j.n, 0),
+         round(coalesce(j.jury_pct, 0) * w.jury_weight / 100.0
+               + (case when coalesce(a.invest + a.pass, 0) = 0 then 0
+                       else a.invest * 100.0 / (a.invest + a.pass) end) * (100 - w.jury_weight) / 100.0, 2)
+  from teams t cross join w
+  left join a on a.team_id = t.id
+  left join j on j.team_id = t.id;
+$$;
+
+revoke all on all functions in schema app from public;
+
+-- =====================================================================
+-- PUBLIC API (callable by browsers with the publishable/anon key)
+-- =====================================================================
+
+-- Audience/screen heartbeat: what is on now + server clock.
+create function public.get_state(_device uuid default null) returns jsonb
+language sql stable security definer set search_path = app, pg_temp as $$
+  select jsonb_build_object(
+    'now', now(),
+    'event', jsonb_build_object(
+      'title', e.title, 'subtitle', e.subtitle, 'logo_url', e.logo_url,
+      'color_primary', e.color_primary, 'color_accent', e.color_accent,
+      'jury_weight', e.jury_weight, 'screen', e.screen),
+    'team', case when t.id is null then null else jsonb_build_object(
+      'id', t.id, 'name', t.name, 'pitch', t.pitch,
+      'opened_at', t.opened_at, 'closes_at', t.closes_at, 'revealed', t.revealed,
+      'open', t.opened_at is not null and now() < t.closes_at,
+      'votes', (select count(*) from audience_votes v where v.team_id = t.id),
+      -- live split for the moving bars on the big screen (deliberately public while voting)
+      'invest', (select count(*) from audience_votes v where v.team_id = t.id and v.invest),
+      'jury_done', (select count(*) from jury_scores s where s.team_id = t.id),
+      'my_vote', (select v.invest from audience_votes v
+                  where v.team_id = t.id and v.device_id = _device)) end)
+  from event e left join teams t on t.id = e.current_team;
+$$;
+
+-- One vote per device per team; only while that team's voting is open.
+create function public.cast_vote(_team int, _device uuid, _invest boolean) returns text
+language plpgsql security definer set search_path = app, pg_temp as $$
+declare t teams;
+begin
+  if _device is null or _invest is null then raise exception 'invalid vote'; end if;
+  select * into t from teams where id = _team;
+  if t.id is null or t.id is distinct from (select current_team from event)
+     or t.opened_at is null or now() >= t.closes_at then
+    raise exception 'voting is closed';
+  end if;
+  insert into audience_votes (team_id, device_id, invest) values (_team, _device, _invest)
+    on conflict do nothing;
+  return case when found then 'ok' else 'already' end;
+end $$;
+
+-- Jury: who am I, what can I score.
+create function public.jury_get(_token text) returns jsonb
+language plpgsql stable security definer set search_path = app, pg_temp as $$
+declare j jurors;
+begin
+  select * into j from jurors where token = _token;
+  if j.id is null then raise exception 'invalid jury link'; end if;
+  return jsonb_build_object(
+    'juror', j.name,
+    'criteria', (select criteria from event),
+    'current_team', (select current_team from event),
+    'teams', coalesce((select jsonb_agg(jsonb_build_object(
+        'id', t.id, 'name', t.name, 'pitch', t.pitch,
+        'can_score', t.opened_at is not null and not t.revealed,
+        'submitted', s.team_id is not null, 'total', s.total, 'max_total', s.max_total)
+        order by t.position, t.id)
+      from teams t left join jury_scores s on s.team_id = t.id and s.juror_id = j.id), '[]'));
+end $$;
+
+-- Jury: submit once per team, any time after the team's voting opened and before reveal.
+create function public.jury_submit(_token text, _team int, _scores jsonb) returns text
+language plpgsql security definer set search_path = app, pg_temp as $$
+declare
+  j jurors; t teams; crit jsonb; c jsonb; v numeric;
+  tot numeric := 0; mx numeric := 0; res jsonb := '[]';
+begin
+  select * into j from jurors where token = _token;
+  if j.id is null then raise exception 'invalid jury link'; end if;
+  select * into t from teams where id = _team;
+  if t.id is null or t.opened_at is null then raise exception 'this pitch has not started'; end if;
+  if t.revealed then raise exception 'results already revealed — scoring closed'; end if;
+  if exists (select 1 from jury_scores where team_id = _team and juror_id = j.id) then
+    return 'already';
+  end if;
+  select criteria into crit from event;
+  if jsonb_typeof(_scores) is distinct from 'array'
+     or jsonb_array_length(_scores) <> jsonb_array_length(crit) then
+    raise exception 'scores do not match the criteria';
+  end if;
+  for i in 0 .. jsonb_array_length(crit) - 1 loop
+    c := crit -> i;
+    begin
+      v := (_scores ->> i)::numeric;
+    exception when others then
+      raise exception 'score for % is not a number', c ->> 'name';
+    end;
+    if v is null or v < 0 or v > (c ->> 'max')::numeric then
+      raise exception 'score for % must be 0–%', c ->> 'name', c ->> 'max';
+    end if;
+    tot := tot + v;
+    mx  := mx + (c ->> 'max')::numeric;
+    res := res || jsonb_build_array(jsonb_build_object(
+             'name', c ->> 'name', 'max', (c ->> 'max')::numeric, 'score', v));
+  end loop;
+  insert into jury_scores (team_id, juror_id, scores, total, max_total)
+    values (_team, j.id, res, tot, mx);
+  perform log('jury_submit', j.name || ' scored ' || t.name);
+  return 'ok';
+end $$;
+
+-- Public results: revealed teams in full; others only show vote counts.
+create function public.get_results() returns jsonb
+language sql stable security definer set search_path = app, pg_temp as $$
+  select jsonb_build_object(
+    'now', now(),
+    'event', (select jsonb_build_object('title', title, 'subtitle', subtitle, 'logo_url', logo_url,
+              'color_primary', color_primary, 'color_accent', color_accent,
+              'jury_weight', jury_weight, 'criteria', criteria, 'screen', screen,
+              'current_team', current_team) from event),
+    'jurors', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name)
+                        order by position, id) from jurors), '[]'),
+    'teams', coalesce((select jsonb_agg(
+        jsonb_build_object('id', t.id, 'name', t.name, 'pitch', t.pitch, 'position', t.position,
+          'revealed', t.revealed, 'opened', t.opened_at is not null,
+          'votes', s.invest + s.pass, 'jurors_scored', s.jurors_scored)
+        || case when t.revealed then jsonb_build_object(
+             'invest', s.invest, 'pass', s.pass, 'invest_pct', s.invest_pct,
+             'jury_pct', s.jury_pct, 'final', s.final,
+             'jury', coalesce((select jsonb_agg(jsonb_build_object(
+                        'juror', ju.name, 'total', js.total, 'max_total', js.max_total,
+                        'scores', js.scores) order by ju.position, ju.id)
+                      from jury_scores js join jurors ju on ju.id = js.juror_id
+                      where js.team_id = t.id), '[]'))
+           else '{}'::jsonb end
+        order by t.position, t.id)
+      from teams t join team_stats() s on s.team_id = t.id), '[]'),
+    'log', coalesce((select jsonb_agg(jsonb_build_object('at', at, 'action', action, 'detail', detail)
+                     order by id desc) from audit_log), '[]'));
+$$;
+
+-- Raw ballots of revealed teams, for CSV export. Device ids are shortened hashes.
+create function public.get_ballots() returns jsonb
+language sql stable security definer set search_path = app, pg_temp as $$
+  select jsonb_build_object(
+    'audience', coalesce((select jsonb_agg(jsonb_build_object(
+        'team', t.name, 'device', left(md5(v.device_id::text), 10),
+        'vote', case when v.invest then 'Invest' else 'Pass' end, 'at', v.created_at)
+        order by t.position, t.id, v.created_at)
+      from audience_votes v join teams t on t.id = v.team_id where t.revealed), '[]'),
+    'jury', coalesce((select jsonb_agg(jsonb_build_object(
+        'team', t.name, 'juror', j.name, 'scores', s.scores,
+        'total', s.total, 'max_total', s.max_total, 'at', s.created_at)
+        order by t.position, t.id, j.position, j.id)
+      from jury_scores s join teams t on t.id = s.team_id join jurors j on j.id = s.juror_id
+      where t.revealed), '[]'));
+$$;
+
+-- ---------- host functions (password required) ------------------------
+
+create function public.admin_get(_pass text) returns jsonb
+language plpgsql stable security definer set search_path = app, pg_temp as $$
+begin
+  perform require_host(_pass);
+  return public.get_results() || jsonb_build_object(
+    'jurors', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name,
+                 'token', token, 'position', position) order by position, id) from jurors), '[]'),
+    'team_rows', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name,
+                 'pitch', t.pitch, 'position', t.position, 'opened_at', t.opened_at,
+                 'closes_at', t.closes_at, 'revealed', t.revealed,
+                 'votes', s.invest + s.pass, 'jurors_scored', s.jurors_scored)
+                 order by t.position, t.id)
+                 from teams t join team_stats() s on s.team_id = t.id), '[]'));
+end $$;
+
+create function public.admin_set_event(
+  _pass text, _title text, _subtitle text, _logo_url text,
+  _color_primary text, _color_accent text, _jury_weight int, _criteria jsonb
+) returns void
+language plpgsql security definer set search_path = app, pg_temp as $$
+declare c jsonb;
+begin
+  perform require_host(_pass);
+  if jsonb_typeof(_criteria) is distinct from 'array' or jsonb_array_length(_criteria) = 0 then
+    raise exception 'add at least one criterion';
+  end if;
+  for c in select * from jsonb_array_elements(_criteria) loop
+    if btrim(coalesce(c ->> 'name', '')) = ''
+       or coalesce(c ->> 'max', '') !~ '^\d+(\.\d+)?$' or (c ->> 'max')::numeric <= 0 then
+      raise exception 'each criterion needs a name and a max above 0';
+    end if;
+  end loop;
+  if _jury_weight is null or _jury_weight not between 0 and 100 then
+    raise exception 'jury weight must be 0–100';
+  end if;
+  if (select criteria from event) is distinct from _criteria then
+    perform log(case when exists (select 1 from jury_scores)
+                     then 'criteria_changed_after_scoring' else 'criteria_changed' end,
+                _criteria::text);
+  end if;
+  if (select jury_weight from event) <> _jury_weight then
+    perform log('jury_weight', (select jury_weight from event) || '% → ' || _jury_weight || '%');
+  end if;
+  update event set
+    title = coalesce(nullif(btrim(_title), ''), title),
+    subtitle = coalesce(_subtitle, ''),
+    logo_url = nullif(btrim(coalesce(_logo_url, '')), ''),
+    color_primary = coalesce(nullif(btrim(_color_primary), ''), color_primary),
+    color_accent = coalesce(nullif(btrim(_color_accent), ''), color_accent),
+    jury_weight = _jury_weight,
+    criteria = _criteria;
+end $$;
+
+create function public.admin_change_password(_pass text, _new text) returns void
+language plpgsql security definer set search_path = app, pg_temp as $$
+begin
+  perform require_host(_pass);
+  if length(coalesce(_new, '')) < 8 then raise exception 'new password needs 8+ characters'; end if;
+  update event set host_hash = encode(sha256(convert_to(_new, 'UTF8')), 'hex');
+  perform log('password_changed');
+end $$;
+
+create function public.admin_save_team(_pass text, _id int, _name text, _pitch text, _position int)
+returns int
+language plpgsql security definer set search_path = app, pg_temp as $$
+declare new_id int;
+begin
+  perform require_host(_pass);
+  if btrim(coalesce(_name, '')) = '' then raise exception 'team name required'; end if;
+  if _id is null then
+    insert into teams (name, pitch, position)
+      values (btrim(_name), coalesce(_pitch, ''),
+              coalesce(_position, (select coalesce(max(position), 0) + 1 from teams)))
+      returning id into new_id;
+    perform log('team_added', btrim(_name));
+    return new_id;
+  end if;
+  if (select name from teams where id = _id) is distinct from btrim(_name) then
+    perform log('team_renamed', team_label(_id) || ' → ' || btrim(_name));
+  end if;
+  update teams set name = btrim(_name), pitch = coalesce(_pitch, ''),
+                   position = coalesce(_position, position)
+   where id = _id;
+  return _id;
+end $$;
+
+create function public.admin_delete_team(_pass text, _id int) returns void
+language plpgsql security definer set search_path = app, pg_temp as $$
+begin
+  perform require_host(_pass);
+  if exists (select 1 from audience_votes where team_id = _id)
+     or exists (select 1 from jury_scores where team_id = _id) then
+    raise exception 'this team already has votes and cannot be deleted';
+  end if;
+  perform log('team_deleted', team_label(_id));
+  update event set current_team = null where current_team = _id;
+  delete from teams where id = _id;
+end $$;
+
+create function public.admin_save_juror(_pass text, _id int, _name text) returns int
+language plpgsql security definer set search_path = app, pg_temp as $$
+declare new_id int;
+begin
+  perform require_host(_pass);
+  if btrim(coalesce(_name, '')) = '' then raise exception 'juror name required'; end if;
+  if _id is null then
+    insert into jurors (name, position)
+      values (btrim(_name), (select coalesce(max(position), 0) + 1 from jurors))
+      returning id into new_id;
+    perform log('juror_added', btrim(_name));
+    return new_id;
+  end if;
+  update jurors set name = btrim(_name) where id = _id;
+  return _id;
+end $$;
+
+create function public.admin_delete_juror(_pass text, _id int) returns void
+language plpgsql security definer set search_path = app, pg_temp as $$
+begin
+  perform require_host(_pass);
+  if exists (select 1 from jury_scores where juror_id = _id) then
+    raise exception 'this juror has already scored and cannot be removed';
+  end if;
+  perform log('juror_removed', (select name from jurors where id = _id));
+  delete from jurors where id = _id;
+end $$;
+
+-- What the projector shows. _team optional (sets the "current" pitch).
+create function public.admin_set_screen(_pass text, _screen text, _team int default null) returns void
+language plpgsql security definer set search_path = app, pg_temp as $$
+begin
+  perform require_host(_pass);
+  if _team is not null and not exists (select 1 from teams where id = _team) then
+    raise exception 'no such team';
+  end if;
+  -- moving to another team closes any voting still open
+  if _team is not null and _team is distinct from (select current_team from event) then
+    update teams set closes_at = now() where closes_at > now();
+  end if;
+  update event set screen = _screen, current_team = coalesce(_team, current_team);
+  perform log('screen', _screen || coalesce(' · ' || team_label(_team), ''));
+end $$;
+
+-- Open (or re-open, before reveal) voting for a team for _seconds.
+create function public.admin_open_voting(_pass text, _team int, _seconds int) returns void
+language plpgsql security definer set search_path = app, pg_temp as $$
+declare t teams;
+begin
+  perform require_host(_pass);
+  select * into t from teams where id = _team;
+  if t.id is null then raise exception 'no such team'; end if;
+  if t.revealed then raise exception 'results already revealed — voting cannot reopen'; end if;
+  if coalesce(_seconds, 0) not between 5 and 900 then raise exception 'timer must be 5–900 s'; end if;
+  update teams set closes_at = now() where id <> _team and closes_at > now();
+  update teams set opened_at = coalesce(opened_at, now()),
+                   closes_at = now() + make_interval(secs => _seconds)
+   where id = _team;
+  update event set current_team = _team, screen = 'voting';
+  perform log(case when t.opened_at is null then 'voting_opened' else 'voting_reopened' end,
+              t.name || ' · ' || _seconds || ' s');
+end $$;
+
+create function public.admin_extend(_pass text, _seconds int) returns void
+language plpgsql security definer set search_path = app, pg_temp as $$
+declare t teams;
+begin
+  perform require_host(_pass);
+  select * into t from teams where id = (select current_team from event);
+  if t.id is null or t.opened_at is null then raise exception 'voting has not started'; end if;
+  if t.revealed then raise exception 'results already revealed'; end if;
+  if coalesce(_seconds, 0) not between 5 and 600 then raise exception 'extend by 5–600 s'; end if;
+  update teams set closes_at = greatest(closes_at, now()) + make_interval(secs => _seconds)
+   where id = t.id;
+  update event set screen = 'voting';
+  perform log('voting_extended', t.name || ' +' || _seconds || ' s');
+end $$;
+
+create function public.admin_close_now(_pass text) returns void
+language plpgsql security definer set search_path = app, pg_temp as $$
+declare t teams;
+begin
+  perform require_host(_pass);
+  select * into t from teams where id = (select current_team from event);
+  if t.id is null or t.closes_at is null or t.closes_at <= now() then return; end if;
+  update teams set closes_at = now() where id = t.id;
+  perform log('voting_closed_early', t.name);
+end $$;
+
+-- Lock and show results for the current team. Ends jury scoring for it.
+create function public.admin_reveal(_pass text) returns void
+language plpgsql security definer set search_path = app, pg_temp as $$
+declare t teams;
+begin
+  perform require_host(_pass);
+  select * into t from teams where id = (select current_team from event);
+  if t.id is null or t.opened_at is null then raise exception 'voting has not started'; end if;
+  if now() < t.closes_at then raise exception 'close voting before revealing'; end if;
+  if not t.revealed then
+    update teams set revealed = true where id = t.id;
+    perform log('revealed', t.name || ' · ' ||
+      (select invest || ' invest / ' || pass || ' pass · jury ' || jury_pct || '% (' || jurors_scored ||
+              ' judges) · final ' || final from team_stats() where team_id = t.id));
+  end if;
+  update event set screen = 'reveal';
+end $$;
+
+-- Wipe rehearsal data. The only path that can delete votes; it is logged.
+create function public.admin_reset_all(_pass text, _confirm text) returns void
+language plpgsql security definer set search_path = app, pg_temp as $$
+declare nv int; nj int;
+begin
+  perform require_host(_pass);
+  if _confirm is distinct from 'RESET' then raise exception 'type RESET to confirm'; end if;
+  select count(*) into nv from audience_votes;
+  select count(*) into nj from jury_scores;
+  perform set_config('app.allow_wipe', 'on', true);
+  delete from audience_votes;
+  delete from jury_scores;
+  perform set_config('app.allow_wipe', 'off', true);
+  update teams set opened_at = null, closes_at = null, revealed = false;
+  update event set current_team = null, screen = 'idle';
+  perform log('RESET_ALL', 'deleted ' || nv || ' audience votes and ' || nj || ' jury scores');
+end $$;
+
+-- ---------- permissions ----------------------------------------------
+revoke all on all functions in schema public from public;
+grant execute on function
+  public.get_state(uuid), public.cast_vote(int, uuid, boolean),
+  public.jury_get(text), public.jury_submit(text, int, jsonb),
+  public.get_results(), public.get_ballots(),
+  public.admin_get(text), public.admin_set_event(text, text, text, text, text, text, int, jsonb),
+  public.admin_change_password(text, text),
+  public.admin_save_team(text, int, text, text, int), public.admin_delete_team(text, int),
+  public.admin_save_juror(text, int, text), public.admin_delete_juror(text, int),
+  public.admin_set_screen(text, text, int), public.admin_open_voting(text, int, int),
+  public.admin_extend(text, int), public.admin_close_now(text), public.admin_reveal(text),
+  public.admin_reset_all(text, text)
+to anon, authenticated;

@@ -1,0 +1,92 @@
+# Pitch Poll
+
+Live jury + audience voting for the **Public Health Innovation Challenge (Shark Tank style)**.
+Audience scans one QR code and votes **Invest / Pass** after each pitch; 6 judges score on their own
+personal links; the big screen does a countdown and a reveal; everything is publicly auditable.
+
+Design and decisions: [docs/design.md](docs/design.md).
+
+| Page | Who | What |
+|---|---|---|
+| `index.html` | Audience (QR on the big screen) | Invest / Pass, one locked vote per phone per team |
+| `jury.html?k=…` | Each judge (printed QR card) | Score each team on the criteria |
+| `screen.html` | Projector | Welcome + QR, now pitching, countdown, reveal, leaderboard |
+| `host.html` | Organiser (laptop or phone) | Run the show, teams, judges, branding, criteria |
+| `results.html` | Anyone | Standings, every judge's scores, CSV downloads, host action log |
+
+## One-time setup (about 20 minutes)
+
+1. **Create the database.** Sign up at [supabase.com](https://supabase.com) (free) → New project.
+2. **Load the schema.** Open `supabase/schema.sql`, change `'change-me'` on the line marked
+   `CHANGE THIS PASSWORD` to your host password, then paste the whole file into
+   Supabase → SQL Editor → Run.
+3. **Build the site.** In this folder: `npm install` then `npm run build`. The finished site is in `dist/`.
+4. **Connect it.** Supabase → Project Settings → API. Put the **Project URL** and the **publishable**
+   key (or legacy **anon** key) into `dist/config.js` (and `app/public/config.js` so future builds keep it).
+   Never use the secret / service_role key here.
+5. **Put it online.** Easiest: [app.netlify.com/drop](https://app.netlify.com/drop), drag the `dist` folder onto the page.
+6. Open `…/host.html`, log in, fill in **Event, branding and scoring**, **Teams** and **Jury**. Print the jury cards.
+
+## Look and motion
+
+Follows the ACIES 2026 brochure: navy `#03314f` / petrol `#0a5a85` / champagne gold `#c9965e`, the α and IIPH logos,
+Gloock + Alegreya type, and the brochure's navy-and-gold wave swoosh.
+
+- **Projector:** live WebGL waves ([ShaderGradient](https://github.com/ruucm/shadergradient) on react-three-fiber) that react
+  to the show (calm → voting → urgent last 10 s → reveal). GSAP scene transitions, live moving Invest/Pass bars,
+  KBC-style staged reveal (bars → each judge → pause → final score with a gold spark burst). If the laptop can't
+  keep 30 fps it automatically falls back to a static gradient.
+- **Phones (audience, jury):** no WebGL, so they stay fast: GSAP + [react-bits](https://github.com/DavidHDev/react-bits)
+  (SplitText, BlurText, CountUp, ShinyText, StarBorder, ClickSpark), animated brochure waves.
+  A "Lock kiya jaaye?" confirmation before every vote.
+- **Host / results / jury:** [Lenis](https://github.com/darkroomengineering/lenis) smooth scrolling.
+- Everyone with "reduce motion" switched on in their phone settings gets a calm, static version.
+- react-bits components are used under their MIT + Commons Clause licence (copy in `app/src/bits/`).
+
+**Projector laptop:** use Chrome or Edge with hardware acceleration on (Settings → System).
+
+## Before the event
+
+- [ ] **Load test** (from this folder): `node tests/load.mjs <project-url> <key> <host-password>`
+      must print `LOAD TEST PASSED`. Then in the host panel: *Delete all votes* and delete the "Load test" team.
+- [ ] **Rehearsal** with 5–10 real phones (Android + iPhone) and 2 judges on the venue wifi.
+- [ ] After the rehearsal: *Delete all votes* (it is recorded in the public log, which is expected).
+- [ ] Change the host password from the host panel if you shared it during rehearsal.
+- [ ] Open the Supabase project the day before so it is not paused (free projects pause after a week idle).
+- [ ] Print a paper backup score sheet for the jury, just in case.
+
+## On the day
+
+1. Projector laptop: open `screen.html`, press **F** for full screen.
+2. Host: open `host.html` (can be a phone). For each team:
+   **Show on screen → (pitch) → Open voting → (60 s) → Reveal result**.
+3. Use **+30 s** if people need more time; **Close voting now** to end early.
+4. After the last team: **Screen: leaderboard**.
+
+## Rules the system enforces (not just the screens)
+
+- One vote per phone per team; the first vote is final. Phones keep their id with no expiry.
+- Votes are only accepted while the database clock says voting is open.
+- Votes and jury scores can't be edited or deleted by anyone, including the host.
+  The single exception is *Delete all votes* (for rehearsals), and it is written to the public log.
+- Numbers for a team stay hidden until it is revealed, so the results page can't spoil the reveal.
+- Every host action is logged publicly with a timestamp.
+
+Limits to know: someone who clears their browser or uses a second phone can vote again.
+That's why the audience counts for 30% and the jury for 70%. Keep the host password and jury
+cards private: anyone holding them can act as the host or that judge.
+
+## Development
+
+```
+npm install
+npm test                 # schema + voting rules in an in-memory Postgres
+npm run build            # → dist/
+npm run dev              # serves dist/ + a local database on http://localhost:8787 (password: change-me)
+npm run dev:ui           # hot-reload UI on http://localhost:5173 (keep `npm run dev` running for the API)
+python tests/e2e.py      # browser run of a whole round, screenshots in tests/shots
+node tests/load.mjs http://localhost:8787 local-dev change-me 400 30
+```
+
+The dev server is also a fallback: on a laptop on the venue wifi (or a hotspot) phones can use
+`http://<laptop-ip>:8787`. Its data lives in memory, so it is lost if the laptop restarts.

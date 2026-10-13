@@ -1,0 +1,96 @@
+// API calls, device id, server clock, polling — shared by every page.
+import { useEffect, useRef, useState, useCallback } from 'react';
+import qrcode from 'qrcode-generator';
+
+const { SUPABASE_URL = '', SUPABASE_KEY = '' } = window.PP_CONFIG || {};
+export const configured = !!SUPABASE_URL && !SUPABASE_URL.includes('YOUR-PROJECT');
+
+export async function rpc(fn, args = {}) {
+  const headers = { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' };
+  // legacy anon keys are JWTs and also go in Authorization; publishable keys must not
+  if (SUPABASE_KEY.startsWith('eyJ')) headers.Authorization = 'Bearer ' + SUPABASE_KEY;
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers, body: JSON.stringify(args) });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new Error((body && body.message) || `Server error ${res.status}`);
+  return body;
+}
+
+// crypto.randomUUID only exists on https/localhost; getRandomValues works on plain-http wifi addresses too.
+function uuid() {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+// One random id per browser, kept with no expiry (localStorage, cookie as backup).
+export function deviceId() {
+  let id = null;
+  try { id = localStorage.getItem('pp_device'); } catch (e) {}
+  if (!id) id = (document.cookie.match(/(?:^|; )pp_device=([0-9a-f-]{36})/) || [])[1] || null;
+  if (!id) id = uuid();
+  try { localStorage.setItem('pp_device', id); } catch (e) {}
+  document.cookie = `pp_device=${id}; max-age=315360000; path=/; SameSite=Lax`;
+  return id;
+}
+
+// Server clock: every countdown uses the database's time, not the phone's.
+let offset = 0, bestRtt = Infinity;
+export const now = () => Date.now() + offset;
+export async function timed(fn, args) {
+  const t0 = Date.now();
+  const r = await rpc(fn, args);
+  const t1 = Date.now();
+  if (t1 - t0 <= bestRtt + 50) { bestRtt = Math.min(bestRtt, t1 - t0); offset = Date.parse(r.now) - (t0 + t1) / 2; }
+  return r;
+}
+export const secondsLeft = (closesAt) => (closesAt ? Math.max(0, Math.ceil((Date.parse(closesAt) - now()) / 1000)) : 0);
+export const isOpen = (t) => !!(t && t.opened_at && secondsLeft(t.closes_at) > 0);
+
+// Poll fn every ms (+ random jitter so 400 phones don't hit the server in lockstep). Pauses when hidden.
+export function usePoll(fn, ms, jitter = 0, enabled = true) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const fnRef = useRef(fn);
+  fnRef.current = fn;
+  const tickRef = useRef(async () => {});
+  useEffect(() => {
+    if (!enabled) return;
+    let timer, alive = true;
+    const tick = async () => {
+      clearTimeout(timer);
+      if (!document.hidden) {
+        try { const d = await fnRef.current(); if (alive) { setData(d); setError(null); } }
+        catch (e) { if (alive) setError(e); }
+      }
+      if (alive) timer = setTimeout(tick, ms + Math.random() * jitter);
+    };
+    tickRef.current = tick;
+    const onVis = () => { if (!document.hidden) tick(); };
+    document.addEventListener('visibilitychange', onVis);
+    tick();
+    return () => { alive = false; clearTimeout(timer); document.removeEventListener('visibilitychange', onVis); };
+  }, [ms, jitter, enabled]);
+  const refresh = useCallback(() => tickRef.current(), []);
+  return [data, error, refresh];
+}
+
+// Re-render every `ms` (for countdowns between polls).
+export function useNow(ms = 250) {
+  const [, set] = useState(0);
+  useEffect(() => { const i = setInterval(() => set((n) => n + 1), ms); return () => clearInterval(i); }, [ms]);
+  return now();
+}
+
+export function qrSvg(text) {
+  const q = qrcode(0, 'M'); q.addData(text); q.make();
+  return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+}
+export const pageUrl = (p = '') => new URL('./' + p, location.href).href;
+
+export function applyBrand(ev) {
+  if (!ev) return;
+  const r = document.documentElement.style;
+  r.setProperty('--brand', ev.color_primary);
+  r.setProperty('--gold', ev.color_accent);
+}

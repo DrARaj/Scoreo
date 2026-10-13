@@ -1,0 +1,279 @@
+// Host control panel (laptop or phone). Everything here calls password-checked database functions.
+import { useEffect, useRef, useState } from 'react';
+import Lenis from 'lenis';
+import { configured, rpc, timed, usePoll, useNow, secondsLeft, isOpen, qrSvg, pageUrl, applyBrand } from '../lib/api.js';
+import { Masthead, toast, Live, useEnter, Ring, reduced } from '../ui.jsx';
+
+const juryUrl = (token) => pageUrl('jury.html?k=' + token);
+const MODES = { idle: 'Screen: welcome + QR', pitch: 'Screen: now pitching', reveal: 'Screen: result', leaderboard: 'Screen: leaderboard' };
+
+export default function Host() {
+  const [pass, setPass] = useState(() => sessionStorage.getItem('pp_host') || '');
+  const [version, setVersion] = useState(0); // bump to re-fill the setup forms after a save
+  const bump = () => setVersion((v) => v + 1);
+  const [live, err, refresh] = usePoll(async () => {
+    const [data, state] = await Promise.all([rpc('admin_get', { _pass: pass }), timed('get_state', {})]);
+    return { data, state };
+  }, 1500, 0, configured && !!pass);
+  useNow(250);
+  useEffect(() => { if (reduced()) return; const l = new Lenis({ autoRaf: true }); return () => l.destroy(); }, []);
+  useEffect(() => { if (live) sessionStorage.setItem('pp_host', pass); }, [!!live]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (err && !live) { sessionStorage.removeItem('pp_host'); toast(err.message, true); setPass(''); }
+  }, [err]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => applyBrand(live?.state.event), [live?.state.event.color_primary, live?.state.event.color_accent]);
+
+  async function act(fn, args = {}, ok) {
+    try { await rpc(fn, { _pass: pass, ...args }); } catch (e) { toast(e.message, true); return false; }
+    if (ok) toast(ok);
+    await refresh();
+    return true;
+  }
+
+  if (!configured) return <><Masthead title="Host" sub="Not set up" /><main className="wrap"><div className="card"><h1>Not set up yet</h1><p>Fill in config.js first.</p></div></main></>;
+  if (!pass || !live) return <Login onSubmit={setPass} busy={!!pass} />;
+
+  const { data, state } = live;
+  const t = state.team, mode = state.event.screen, open = isOpen(t);
+  return (
+    <>
+      <Masthead title={state.event.title} sub="Host control" wide />
+      <LiveBar t={t} mode={mode} open={open} judges={data.jurors.length} act={act} />
+      <main className="wrap wide">
+        <Order data={data} t={t} act={act} />
+        <details className="card"><summary>Teams</summary><Teams key={'t' + version} rows={data.team_rows} act={act} bump={bump} /></details>
+        <details className="card"><summary>Jury</summary><Jurors data={data} act={act} bump={bump} /></details>
+        <details className="card"><summary>Event, branding and scoring</summary><EventForm key={'e' + version} ev={data.event} act={act} bump={bump} /></details>
+        <details className="card"><summary>Password and reset</summary><Danger act={act} setPass={setPass} bump={bump} /></details>
+        <p className="small"><a href="results.html" target="_blank">Public results page</a> · <a href="./" target="_blank">Audience voting page</a> · <a href="screen.html" target="_blank">Big screen</a></p>
+      </main>
+    </>
+  );
+}
+
+function Login({ onSubmit, busy }) {
+  const ref = useEnter('login');
+  const [v, setV] = useState('');
+  return (
+    <>
+      <Masthead title="Host login" sub="Public Health Innovation Challenge" />
+      <main className="wrap"><form className="card" ref={ref} onSubmit={(e) => { e.preventDefault(); onSubmit(v); }}>
+        <h1 data-in>Host login</h1>
+        <label data-in htmlFor="pass">Host password</label>
+        <input data-in id="pass" type="password" autoComplete="current-password" required value={v} onChange={(e) => setV(e.target.value)} />
+        <p />
+        <button data-in className="btn gold" style={{ width: '100%' }} disabled={busy}>{busy ? 'Checking…' : 'Log in'}</button>
+      </form></main>
+    </>
+  );
+}
+
+const btnLive = { background: 'rgba(255,255,255,.12)', borderColor: 'rgba(255,255,255,.3)' };
+const btnOn = { background: '#fff', color: 'var(--brand)' };
+
+function LiveBar({ t, mode, open, judges, act }) {
+  const ref = useEnter((t?.id ?? '') + mode, { x: 0, y: -10 });
+  const left = t ? secondsLeft(t.closes_at) : 0;
+  const label = mode === 'voting' ? (open ? 'Voting is open' : 'Voting closed') : MODES[mode];
+  return (
+    <div style={{ position: 'sticky', top: 0, zIndex: 5, background: 'var(--brand)', color: '#fff', padding: '12px 0', boxShadow: '0 8px 24px -12px rgba(0,0,0,.5)' }}>
+      <div className="wrap wide" ref={ref}>
+        <div className="row between">
+          <div data-in>
+            <span className="small" style={{ color: 'var(--cream)' }}>{label}</span>
+            <h2 style={{ color: '#fff', margin: 0 }}>{t ? t.name : 'No team selected'}</h2>
+            {t && <span className="small" style={{ color: 'var(--cream)' }}><Live value={t.votes} /> audience votes · <Live value={t.jury_done} />/{judges} judges scored{t.revealed ? ' · revealed' : ''}</span>}
+          </div>
+          {open && <div data-in style={{ background: '#fff', borderRadius: 99, padding: 3 }}><Ring left={left} /></div>}
+        </div>
+        <div className="row" style={{ marginTop: 10 }} data-in>
+          <button className="btn sm" style={btnLive} disabled={!t || !t.opened_at || t.revealed} onClick={() => act('admin_extend', { _seconds: 30 }, '+30 seconds')}>+30 s</button>
+          <button className="btn sm" style={btnLive} disabled={!open} onClick={() => confirm('Close voting now?') && act('admin_close_now', {}, 'Voting closed')}>Close voting now</button>
+          <button className="btn sm gold" disabled={!t || !t.opened_at || open || (t.revealed && mode === 'reveal')} onClick={() => act('admin_reveal')}>{t?.revealed ? 'Show result again' : 'Reveal result'}</button>
+          <button className="btn sm" style={mode === 'idle' ? btnOn : btnLive} onClick={() => act('admin_set_screen', { _screen: 'idle' })}>Screen: welcome + QR</button>
+          <button className="btn sm" style={mode === 'leaderboard' ? btnOn : btnLive} onClick={() => act('admin_set_screen', { _screen: 'leaderboard' })}>Screen: leaderboard</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function status(t) {
+  if (t.revealed) return <span className="pill done">Revealed</span>;
+  if (isOpen(t)) return <span className="pill live">Voting</span>;
+  if (t.opened_at) return <span className="pill">Closed, not revealed</span>;
+  return <span className="pill">Not started</span>;
+}
+
+function Order({ data, t, act }) {
+  const [secs, setSecs] = useState(60);
+  const ref = useEnter(data.team_rows.length);
+  const cur = t?.id;
+  return (
+    <section className="card">
+      <div className="row between"><h2>Running order</h2>
+        <label className="row small" style={{ margin: 0, fontWeight: 400 }}>Voting time
+          <input type="number" min="5" max="900" value={secs} onChange={(e) => setSecs(+e.target.value)} style={{ width: '6rem' }} /> s</label></div>
+      <div className="scroll-x"><table ref={ref}>
+        <thead><tr><th>Team</th><th>Status</th><th className="num">Audience</th><th className="num">Judges</th><th /></tr></thead>
+        <tbody>
+          {data.team_rows.map((r) => (
+            <tr key={r.id} data-in style={r.id === cur ? { background: 'color-mix(in oklab, var(--gold) 16%, transparent)' } : undefined}>
+              <td><strong>{r.name}</strong></td><td>{status(r)}</td>
+              <td className="num"><Live value={r.votes} /></td><td className="num">{r.jurors_scored}/{data.jurors.length}</td>
+              <td><div className="row" style={{ justifyContent: 'flex-end' }}>
+                <button className="btn sm ghost" onClick={() => act('admin_set_screen', { _screen: 'pitch', _team: r.id })}>Show on screen</button>
+                <button className="btn sm" disabled={r.revealed} onClick={() => {
+                  if (r.opened_at && !confirm(`Re-open voting for ${r.name}? This is recorded in the public log.`)) return;
+                  act('admin_open_voting', { _team: r.id, _seconds: secs || 60 });
+                }}>{r.opened_at ? 'Re-open voting' : 'Open voting'}</button>
+              </div></td>
+            </tr>
+          ))}
+          {!data.team_rows.length && <tr><td colSpan="5" className="muted">Add teams below to get started.</td></tr>}
+        </tbody>
+      </table></div>
+      <p className="muted small">For each team: Show on screen, let them pitch, Open voting, then Reveal. Moving to another team closes any open voting.</p>
+    </section>
+  );
+}
+
+function Teams({ rows, act, bump }) {
+  const [n, setN] = useState({ name: '', pitch: '' });
+  return (
+    <>
+      <div className="scroll-x"><table>
+        <thead><tr><th style={{ width: '5rem' }}>Order</th><th>Name</th><th>One-line pitch</th><th /></tr></thead>
+        <tbody>{rows.map((r) => <TeamRow key={r.id} r={r} act={act} bump={bump} />)}</tbody>
+      </table></div>
+      <form id="add-team" className="row" style={{ marginTop: 12 }} onSubmit={async (e) => {
+        e.preventDefault();
+        if (await act('admin_save_team', { _id: null, _name: n.name, _pitch: n.pitch, _position: null }, 'Team added')) { setN({ name: '', pitch: '' }); bump(); }
+      }}>
+        <input name="name" placeholder="Team name" required value={n.name} onChange={(e) => setN({ ...n, name: e.target.value })} style={{ flex: '1 1 12rem' }} />
+        <input name="pitch" placeholder="One-line pitch (optional)" value={n.pitch} onChange={(e) => setN({ ...n, pitch: e.target.value })} style={{ flex: '2 1 16rem' }} />
+        <button className="btn">Add team</button>
+      </form>
+    </>
+  );
+}
+
+function TeamRow({ r, act, bump }) {
+  const [v, setV] = useState({ name: r.name, pitch: r.pitch, position: r.position });
+  const locked = r.votes > 0 || r.jurors_scored > 0;
+  return (
+    <tr>
+      <td><input type="number" aria-label="Order" value={v.position} onChange={(e) => setV({ ...v, position: e.target.value })} /></td>
+      <td><input aria-label="Name" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></td>
+      <td><input aria-label="Pitch" value={v.pitch} onChange={(e) => setV({ ...v, pitch: e.target.value })} /></td>
+      <td><div className="row">
+        <button className="btn sm" onClick={async () => { if (await act('admin_save_team', { _id: r.id, _name: v.name, _pitch: v.pitch, _position: +v.position }, 'Team saved')) bump(); }}>Save</button>
+        <button className="btn sm ghost" disabled={locked} title={locked ? 'Has votes' : undefined}
+          onClick={async () => { if (confirm(`Delete ${r.name}?`) && await act('admin_delete_team', { _id: r.id }, 'Team deleted')) bump(); }}>Delete</button>
+      </div></td>
+    </tr>
+  );
+}
+
+function Jurors({ data, act, bump }) {
+  const [name, setName] = useState('');
+  function print() {
+    const w = window.open('', '_blank');
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    w.document.write(`<!doctype html><meta charset="utf-8"><title>Jury cards</title>
+      <style>body{font-family:Georgia,serif;margin:0;color:#03314f}.c{width:48%;display:inline-block;box-sizing:border-box;border:2px solid #c9965e;border-radius:14px;padding:16px;margin:1%;page-break-inside:avoid;text-align:center;vertical-align:top}
+      .c svg{width:58%}.c h2{margin:6px 0}.c p{font-size:11px;word-break:break-all;color:#444;font-family:sans-serif}.c img{height:34px}</style>
+      ${data.jurors.map((j) => `<div class="c"><img src="${pageUrl('brand/alpha.png')}"> <img src="${pageUrl('brand/iiph.png')}"><p><b>${esc(data.event.title)}</b><br>Personal jury card. Do not share.</p>
+        <h2>${esc(j.name)}</h2>${qrSvg(juryUrl(j.token))}<p>${esc(juryUrl(j.token))}</p></div>`).join('')}
+      <script>onload=()=>setTimeout(print,300)<\/script>`);
+    w.document.close();
+  }
+  return (
+    <>
+      <p className="muted small">Each judge gets a personal link. Print the cards and hand one to each judge. Anyone holding a card can score as that judge, so keep cards private.</p>
+      <div className="scroll-x"><table><tbody id="jurors">
+        {data.jurors.map((j) => (
+          <tr key={j.id}>
+            <td style={{ width: 96 }}><div style={{ width: 84, lineHeight: 0, background: '#fff', borderRadius: 6 }} dangerouslySetInnerHTML={{ __html: qrSvg(juryUrl(j.token)) }} /></td>
+            <td><strong>{j.name}</strong><div className="small" style={{ wordBreak: 'break-all' }}><a href={juryUrl(j.token)} target="_blank">{juryUrl(j.token)}</a></div></td>
+            <td><div className="row">
+              <button className="btn sm ghost" onClick={async () => {
+                // clipboard is https-only; on a plain-http wifi address show the link to copy by hand
+                if (navigator.clipboard) { await navigator.clipboard.writeText(juryUrl(j.token)).catch(() => {}); toast('Link copied'); }
+                else prompt('Copy this jury link:', juryUrl(j.token));
+              }}>Copy link</button>
+              <button className="btn sm ghost" onClick={async () => { if (confirm('Remove this judge? Their link stops working.') && await act('admin_delete_juror', { _id: j.id }, 'Judge removed')) bump(); }}>Remove</button>
+            </div></td>
+          </tr>
+        ))}
+        {!data.jurors.length && <tr><td className="muted">No judges yet.</td></tr>}
+      </tbody></table></div>
+      <form id="add-juror" className="row" style={{ marginTop: 12 }} onSubmit={async (e) => {
+        e.preventDefault(); if (await act('admin_save_juror', { _id: null, _name: name }, 'Judge added')) { setName(''); bump(); }
+      }}>
+        <input name="name" placeholder="Judge name" required value={name} onChange={(e) => setName(e.target.value)} style={{ flex: '1 1 12rem' }} />
+        <button className="btn">Add judge</button>
+        <button type="button" className="btn ghost" onClick={print} disabled={!data.jurors.length}>Print jury cards</button>
+      </form>
+    </>
+  );
+}
+
+function EventForm({ ev, act, bump }) {
+  const [f, setF] = useState({ title: ev.title, sub: ev.subtitle, c1: ev.color_primary, c2: ev.color_accent, w: ev.jury_weight,
+    crit: ev.criteria.map((c) => `${c.name} | ${c.max}`).join('\n') });
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  async function save(e) {
+    e.preventDefault();
+    const criteria = f.crit.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+      const [name, max] = l.split('|').map((s) => s.trim()); return { name, max: Number(max) };
+    });
+    if (criteria.some((c) => !c.name || !(c.max > 0))) return toast('Each criteria line needs a name, a | and a number, e.g. "Innovation | 10"', true);
+    if (await act('admin_set_event', { _title: f.title, _subtitle: f.sub, _logo_url: ev.logo_url, _color_primary: f.c1, _color_accent: f.c2,
+      _jury_weight: +f.w, _criteria: criteria }, 'Event settings saved')) bump();
+  }
+  return (
+    <form onSubmit={save}>
+      <div className="grid2">
+        <div><label htmlFor="e-title">Event title</label><input id="e-title" required value={f.title} onChange={set('title')} /></div>
+        <div><label htmlFor="e-sub">Subtitle</label><input id="e-sub" value={f.sub} onChange={set('sub')} /></div>
+        <div className="row">
+          <div style={{ flex: 1 }}><label htmlFor="e-c1">Main colour</label><input id="e-c1" type="color" value={f.c1} onChange={set('c1')} /></div>
+          <div style={{ flex: 1 }}><label htmlFor="e-c2">Gold / highlight</label><input id="e-c2" type="color" value={f.c2} onChange={set('c2')} /></div>
+        </div>
+        <div><label htmlFor="e-w">Jury weight in final score (%)</label><input id="e-w" type="number" min="0" max="100" required value={f.w} onChange={set('w')} /></div>
+      </div>
+      <p className="muted small">Final = jury score × {+f.w || 0}% + audience Invest % × {100 - (+f.w || 0)}%</p>
+      <label htmlFor="e-crit">Jury criteria, one per line as <em>Name | max marks</em></label>
+      <textarea id="e-crit" rows="6" required value={f.crit} onChange={set('crit')} />
+      <p className="muted small">Changing criteria after judges have scored is allowed but recorded in the public log.</p>
+      <button className="btn">Save event settings</button>
+    </form>
+  );
+}
+
+function Danger({ act, setPass, bump }) {
+  const [np, setNp] = useState('');
+  const [conf, setConf] = useState('');
+  return (
+    <>
+      <form className="row" onSubmit={async (e) => {
+        e.preventDefault();
+        if (await act('admin_change_password', { _new: np }, 'Password changed')) { sessionStorage.setItem('pp_host', np); setPass(np); setNp(''); }
+      }}>
+        <input type="password" placeholder="New host password (8+ characters)" minLength={8} required value={np} onChange={(e) => setNp(e.target.value)} style={{ flex: '1 1 14rem' }} />
+        <button className="btn">Change password</button>
+      </form>
+      <hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '20px 0' }} />
+      <p><strong>Reset after rehearsal.</strong> Deletes every audience vote and jury score and sets all teams back to "not started". Teams, judges and settings stay. The reset is recorded in the public log.</p>
+      <form className="row" onSubmit={async (e) => {
+        e.preventDefault();
+        if (!confirm('Delete ALL audience votes and jury scores? This cannot be undone.')) return;
+        if (await act('admin_reset_all', { _confirm: conf }, 'All votes deleted')) { setConf(''); bump(); }
+      }}>
+        <input placeholder="Type RESET" required value={conf} onChange={(e) => setConf(e.target.value)} style={{ flex: '1 1 10rem' }} />
+        <button className="btn danger">Delete all votes</button>
+      </form>
+    </>
+  );
+}
