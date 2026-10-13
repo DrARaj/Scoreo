@@ -1,10 +1,11 @@
 // Host control panel (laptop or phone). Everything here calls password-checked database functions.
 import { useEffect, useRef, useState } from 'react';
 import Lenis from 'lenis';
-import { configured, rpc, timed, usePoll, useNow, secondsLeft, isOpen, qrSvg, pageUrl, applyBrand } from '../lib/api.js';
+import { configured, rpc, timed, usePoll, useNow, secondsLeft, isOpen, qrSvg, pageUrl, usePublicBase, applyBrand } from '../lib/api.js';
 import { Masthead, toast, Live, useEnter, Ring, reduced } from '../ui.jsx';
+import { MOMENTS, RECORDED, DEFAULT_PICKS, createDirector } from '../lib/showSound.js';
+import * as S from '../lib/sounds.js';
 
-const juryUrl = (token) => pageUrl('jury.html?k=' + token);
 const MODES = { idle: 'Screen: welcome + QR', pitch: 'Screen: now pitching', reveal: 'Screen: result', leaderboard: 'Screen: leaderboard' };
 
 export default function Host() {
@@ -40,9 +41,11 @@ export default function Host() {
       <Masthead title={state.event.title} sub="Host control" wide />
       <LiveBar t={t} mode={mode} open={open} judges={data.jurors.length} act={act} />
       <main className="wrap wide">
+        {pass === 'change-me' && <div className="card" style={{ borderColor: 'var(--danger, #b3261e)' }}><strong>Change the host password before the event.</strong> Pitch Poll can be opened from the internet, so anyone who guesses <code>change-me</code> could control the show. Change it under "New event and archives".</div>}
         <Order data={data} t={t} act={act} />
         <details className="card"><summary>Teams</summary><Teams key={'t' + version} rows={data.team_rows} act={act} bump={bump} /></details>
         <details className="card"><summary>Jury</summary><Jurors data={data} act={act} bump={bump} /></details>
+        <details className="card"><summary>Sound</summary><SoundSettings ev={state.event} act={act} /></details>
         <details className="card"><summary>Event, branding and scoring</summary><EventForm key={'e' + version} ev={data.event} act={act} bump={bump} /></details>
         <details className="card"><summary>New event and archives</summary><Danger act={act} setPass={setPass} bump={bump} pass={pass} /></details>
         <p className="small"><a href="results.html" target="_blank">Public results page</a> · <a href="./" target="_blank">Audience voting page</a> · <a href="screen.html" target="_blank">Big screen</a></p>
@@ -177,6 +180,8 @@ function TeamRow({ r, act, bump }) {
 
 function Jurors({ data, act, bump }) {
   const [name, setName] = useState('');
+  const base = usePublicBase(); // internet address when available, so judges on mobile data can open their link
+  const juryUrl = (token) => new URL('jury.html?k=' + token, base).href;
   function print() {
     const w = window.open('', '_blank');
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -190,7 +195,7 @@ function Jurors({ data, act, bump }) {
   }
   return (
     <>
-      <p className="muted small">Each judge gets a personal link. Print the cards and hand one to each judge. Anyone holding a card can score as that judge, so keep cards private.</p>
+      <p className="muted small">Each judge gets a personal link. Print the cards and hand one to each judge. Anyone holding a card can score as that judge, so keep cards private. The internet address changes when the laptop restarts, so print the cards on the day, after starting Pitch Poll.</p>
       <div className="scroll-x"><table><tbody id="jurors">
         {data.jurors.map((j) => (
           <tr key={j.id}>
@@ -322,6 +327,80 @@ function Danger({ act, setPass, bump, pass }) {
       <h3 style={{ marginTop: 22 }}>Archives</h3>
       <p className="muted small">Kept permanently. Nobody, including the host, can edit or delete them.</p>
       <Archives pass={pass} version={archVersion} />
+    </>
+  );
+}
+
+// Projector sound: on/off, volume, and per moment generated / recorded / custom upload / off. Preview plays on this device.
+function SoundSettings({ ev, act }) {
+  const sound = { enabled: true, volume: 0.8, picks: {}, ...(ev.sound || {}) };
+  const custom = ev.custom_sounds || [];
+  const [vol, setVol] = useState(sound.volume);
+  const preview = useRef(null);
+  if (!preview.current) preview.current = createDirector();
+  preview.current.setConfig({ ...sound, enabled: true, volume: vol }, custom);
+  useEffect(() => setVol(sound.volume), [sound.volume]);
+  const save = (patch, ok) => act('admin_set_sound', { _sound: { ...sound, ...patch } }, ok);
+  const setPick = (m, c) => save({ picks: { ...sound.picks, [m]: c } }, 'Sound updated');
+  async function listen(m) {
+    await S.unlock();
+    const loop = m === 'suspense' || m === 'ambient';
+    if (loop) { preview.current.startLoop(m); setTimeout(() => preview.current.stopLoop(m, 1), 6000); return; }
+    const arg = m === 'judge' ? 3 : m === 'voteDrip' ? 120 : m === 'tick' ? true : undefined;
+    const ctl = await preview.current.play(m, arg);
+    if (m === 'drumroll') setTimeout(() => ctl?.stop?.(0.4), 2500);
+  }
+  function upload(m, file) {
+    if (!file) return;
+    if (!file.type.startsWith('audio/')) return toast('Choose an audio file (mp3, ogg, wav, m4a).', true);
+    if (file.size > 3 * 1024 * 1024) return toast('That file is over 3 MB. Use a shorter or more compressed version.', true);
+    const r = new FileReader();
+    r.onload = async () => {
+      if (await act('admin_set_custom_sound', { _moment: m, _mime: file.type, _b64: String(r.result).split(',')[1] }, 'Custom sound uploaded'))
+        setPick(m, 'custom');
+    };
+    r.readAsDataURL(file);
+  }
+  return (
+    <>
+      <p className="muted small">Sound plays from the projector laptop only (phones stay silent). On the projector, the first click or key press
+        (for example F for full screen) turns sound on. Every recorded sound is CC0 or public domain; generated sounds are original.
+        To compare all options side by side, open the <a href="soundlab.html" target="_blank">Sound Lab</a>.</p>
+      <div className="row" style={{ gap: 18, margin: '8px 0 14px' }}>
+        <label className="row" style={{ margin: 0 }}>
+          <input type="checkbox" style={{ width: 22, minHeight: 22 }} checked={sound.enabled} onChange={(e) => save({ enabled: e.target.checked }, e.target.checked ? 'Sound on' : 'Sound off')} />
+          Projector sound on</label>
+        <label className="row" style={{ margin: 0, fontWeight: 400 }}>Volume
+          <input type="range" min="0" max="1" step="0.05" value={vol} style={{ width: 160 }}
+            onChange={(e) => setVol(+e.target.value)} onPointerUp={() => save({ volume: vol })} onKeyUp={() => save({ volume: vol })} />
+          {Math.round(vol * 100)}%</label>
+      </div>
+      <div className="scroll-x"><table>
+        <thead><tr><th>Moment</th><th>Sound</th><th /><th>Your own file (optional)</th></tr></thead>
+        <tbody>{MOMENTS.map(([m, label]) => {
+          const pick = sound.picks?.[m] || DEFAULT_PICKS[m];
+          return (
+            <tr key={m}>
+              <td>{label}</td>
+              <td><select aria-label={'Sound for ' + label} value={pick} onChange={(e) => setPick(m, e.target.value)} style={{ minWidth: 190 }}>
+                <option value="gen">Generated (original)</option>
+                {RECORDED[m] && <option value="rec">Recorded: {RECORDED[m].label}</option>}
+                {custom.includes(m) && <option value="custom">Your uploaded file</option>}
+                <option value="off">Off</option>
+              </select></td>
+              <td><button className="btn sm ghost" disabled={pick === 'off'} onClick={() => listen(m)}>▶ Preview</button></td>
+              <td><div className="row">
+                <label className="btn sm ghost" style={{ margin: 0 }}>Upload…
+                  <input type="file" accept="audio/*" hidden onChange={(e) => { upload(m, e.target.files[0]); e.target.value = ''; }} /></label>
+                {custom.includes(m) && <button className="btn sm ghost" onClick={() => act('admin_set_custom_sound', { _moment: m, _mime: null, _b64: null }, 'Custom sound removed')
+                  .then((ok) => ok && pick === 'custom' && setPick(m, 'gen'))}>Remove</button>}
+              </div></td>
+            </tr>
+          );
+        })}</tbody>
+      </table></div>
+      <p className="muted small">Uploads are for files the organisers have the right to play (max 3 MB each). They are kept in the database and
+        played instead of the built-in sound for that moment.</p>
     </>
   );
 }

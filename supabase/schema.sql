@@ -1,5 +1,6 @@
 -- =====================================================================
 -- Pitch Poll — paste this whole file into Supabase → SQL Editor → Run.
+-- Safe to run again later: it only adds what is missing (upgrades), never deletes data or resets the password.
 -- >>> BEFORE RUNNING: change the host password on the line marked below <<<
 --
 -- Tables live in the private schema `app` (never exposed to the API).
@@ -11,7 +12,7 @@ revoke all on schema app from public;
 
 -- ---------- tables ----------------------------------------------------
 
-create table app.event (
+create table if not exists app.event (
   id            int primary key default 1 check (id = 1),
   title         text not null default 'Public Health Innovation Challenge',
   subtitle      text not null default 'ACIES 2026 · 9th Annual Conclave · IIPH Gandhinagar',
@@ -22,12 +23,13 @@ create table app.event (
   criteria      jsonb not null default
     '[{"name":"Innovation","max":10},{"name":"Public-health impact","max":10},{"name":"Feasibility","max":10},{"name":"Scalability","max":10}]',
   current_team  int,
+  sound         jsonb not null default '{"enabled": true, "volume": 0.8, "picks": {}}',
   screen        text not null default 'idle'
                 check (screen in ('idle','pitch','voting','reveal','leaderboard')),
   host_hash     text not null
 );
 
-create table app.teams (
+create table if not exists app.teams (
   id         serial primary key,
   name       text not null,
   pitch      text not null default '',
@@ -37,14 +39,14 @@ create table app.teams (
   revealed   boolean not null default false
 );
 
-create table app.jurors (
+create table if not exists app.jurors (
   id       serial primary key,
   name     text not null,
   token    text not null unique default replace(gen_random_uuid()::text, '-', ''),
   position int  not null default 0
 );
 
-create table app.audience_votes (
+create table if not exists app.audience_votes (
   team_id    int  not null references app.teams(id) on delete restrict,
   device_id  uuid not null,
   invest     boolean not null,
@@ -52,7 +54,7 @@ create table app.audience_votes (
   primary key (team_id, device_id)
 );
 
-create table app.jury_scores (
+create table if not exists app.jury_scores (
   team_id    int not null references app.teams(id) on delete restrict,
   juror_id   int not null references app.jurors(id) on delete restrict,
   scores     jsonb not null,          -- [{"name":"Innovation","max":10,"score":8}, ...]
@@ -62,7 +64,14 @@ create table app.jury_scores (
   primary key (team_id, juror_id)
 );
 
-create table app.audit_log (
+-- Optional sound files the organisers upload themselves (e.g. a track their venue is licensed to play).
+create table if not exists app.custom_sounds (
+  moment text primary key,
+  mime   text not null,
+  b64    text not null
+);
+
+create table if not exists app.audit_log (
   id     bigserial primary key,
   at     timestamptz not null default now(),
   action text not null,
@@ -70,7 +79,7 @@ create table app.audit_log (
 );
 
 -- Finished sessions. Written before every "new event"; can never be changed or deleted.
-create table app.archive (
+create table if not exists app.archive (
   id       bigserial primary key,
   at       timestamptz not null default now(),
   label    text not null,
@@ -86,16 +95,21 @@ alter table app.audience_votes enable row level security;
 alter table app.jury_scores    enable row level security;
 alter table app.audit_log      enable row level security;
 alter table app.archive        enable row level security;
+alter table app.custom_sounds  enable row level security;
 
 -- >>> CHANGE THIS PASSWORD <<<
 insert into app.event (host_hash)
-values (encode(sha256(convert_to('change-me', 'UTF8')), 'hex'));
+values (encode(sha256(convert_to('change-me', 'UTF8')), 'hex'))
+on conflict (id) do nothing;  -- re-running this file never resets the password
+
+-- upgrades for databases created by an older version of this file
+alter table app.event add column if not exists sound jsonb not null default '{"enabled": true, "volume": 0.8, "picks": {}}';
 
 -- ---------- votes are append-only --------------------------------------
 -- Nobody (not even the host functions) can edit or delete a vote.
 -- Only app.new_session (archives first, then wipes) sets the bypass flag.
 
-create function app.forbid_change() returns trigger
+create or replace function app.forbid_change() returns trigger
 language plpgsql as $$
 begin
   if coalesce(current_setting('app.allow_wipe', true), '') <> 'on' then
@@ -104,22 +118,25 @@ begin
   return old;
 end $$;
 
+drop trigger if exists audience_votes_final on app.audience_votes;
 create trigger audience_votes_final before update or delete on app.audience_votes
   for each row execute function app.forbid_change();
+drop trigger if exists jury_scores_final on app.jury_scores;
 create trigger jury_scores_final before update or delete on app.jury_scores
   for each row execute function app.forbid_change();
 
-create function app.forbid_archive_change() returns trigger
+create or replace function app.forbid_archive_change() returns trigger
 language plpgsql as $$
 begin
   raise exception 'archives are permanent and cannot be changed';
 end $$;
+drop trigger if exists archive_permanent on app.archive;
 create trigger archive_permanent before update or delete on app.archive
   for each row execute function app.forbid_archive_change();
 
 -- ---------- helpers (private) -----------------------------------------
 
-create function app.require_host(_pass text) returns void
+create or replace function app.require_host(_pass text) returns void
 language plpgsql security definer set search_path = app, pg_temp as $$
 begin
   if not exists (select 1 from event
@@ -128,18 +145,18 @@ begin
   end if;
 end $$;
 
-create function app.log(_action text, _detail text default '') returns void
+create or replace function app.log(_action text, _detail text default '') returns void
 language sql security definer set search_path = app, pg_temp as $$
   insert into audit_log (action, detail) values (_action, coalesce(_detail, ''));
 $$;
 
-create function app.team_label(_team int) returns text
+create or replace function app.team_label(_team int) returns text
 language sql stable security definer set search_path = app, pg_temp as $$
   select coalesce((select name from teams where id = _team), '#' || _team);
 $$;
 
 -- Per-team numbers. Public output only exposes these for revealed teams.
-create function app.team_stats() returns table (
+create or replace function app.team_stats() returns table (
   team_id int, invest int, pass int, invest_pct numeric,
   jury_pct numeric, jurors_scored int, final numeric
 )
@@ -168,7 +185,7 @@ language sql stable security definer set search_path = app, pg_temp as $$
 $$;
 
 -- Everything about the current session, for the archive (jury card links are deliberately left out).
-create function app.snapshot() returns jsonb
+create or replace function app.snapshot() returns jsonb
 language sql stable security definer set search_path = app, pg_temp as $$
   select jsonb_build_object(
     'taken_at', now(),
@@ -189,7 +206,7 @@ $$;
 
 -- Archive the current session (if anything happened in it), then start a clean one.
 -- Keeps teams, judges (and their card links), criteria, branding and the password.
-create function app.new_session(_label text) returns bigint
+create or replace function app.new_session(_label text) returns bigint
 language plpgsql security definer set search_path = app, pg_temp as $$
 declare aid bigint; nv int; nj int;
 begin
@@ -217,14 +234,15 @@ revoke all on all functions in schema app from public;
 -- =====================================================================
 
 -- Audience/screen heartbeat: what is on now + server clock.
-create function public.get_state(_device uuid default null) returns jsonb
+create or replace function public.get_state(_device uuid default null) returns jsonb
 language sql stable security definer set search_path = app, pg_temp as $$
   select jsonb_build_object(
     'now', now(),
     'event', jsonb_build_object(
       'title', e.title, 'subtitle', e.subtitle, 'logo_url', e.logo_url,
       'color_primary', e.color_primary, 'color_accent', e.color_accent,
-      'jury_weight', e.jury_weight, 'screen', e.screen),
+      'jury_weight', e.jury_weight, 'screen', e.screen, 'sound', e.sound,
+      'custom_sounds', coalesce((select jsonb_agg(moment order by moment) from custom_sounds), '[]')),
     'team', case when t.id is null then null else jsonb_build_object(
       'id', t.id, 'name', t.name, 'pitch', t.pitch,
       'opened_at', t.opened_at, 'closes_at', t.closes_at, 'revealed', t.revealed,
@@ -239,7 +257,7 @@ language sql stable security definer set search_path = app, pg_temp as $$
 $$;
 
 -- One vote per device per team; only while that team's voting is open.
-create function public.cast_vote(_team int, _device uuid, _invest boolean) returns text
+create or replace function public.cast_vote(_team int, _device uuid, _invest boolean) returns text
 language plpgsql security definer set search_path = app, pg_temp as $$
 declare t teams;
 begin
@@ -255,7 +273,7 @@ begin
 end $$;
 
 -- Jury: who am I, what can I score.
-create function public.jury_get(_token text) returns jsonb
+create or replace function public.jury_get(_token text) returns jsonb
 language plpgsql stable security definer set search_path = app, pg_temp as $$
 declare j jurors;
 begin
@@ -274,7 +292,7 @@ begin
 end $$;
 
 -- Jury: submit once per team, any time after the team's voting opened and before reveal.
-create function public.jury_submit(_token text, _team int, _scores jsonb) returns text
+create or replace function public.jury_submit(_token text, _team int, _scores jsonb) returns text
 language plpgsql security definer set search_path = app, pg_temp as $$
 declare
   j jurors; t teams; crit jsonb; c jsonb; v numeric;
@@ -315,7 +333,7 @@ begin
 end $$;
 
 -- Public results: revealed teams in full; others only show vote counts.
-create function public.get_results() returns jsonb
+create or replace function public.get_results() returns jsonb
 language sql stable security definer set search_path = app, pg_temp as $$
   select jsonb_build_object(
     'now', now(),
@@ -345,7 +363,7 @@ language sql stable security definer set search_path = app, pg_temp as $$
 $$;
 
 -- Raw ballots of revealed teams, for CSV export. Device ids are shortened hashes.
-create function public.get_ballots() returns jsonb
+create or replace function public.get_ballots() returns jsonb
 language sql stable security definer set search_path = app, pg_temp as $$
   select jsonb_build_object(
     'audience', coalesce((select jsonb_agg(jsonb_build_object(
@@ -363,7 +381,7 @@ $$;
 
 -- ---------- host functions (password required) ------------------------
 
-create function public.admin_get(_pass text) returns jsonb
+create or replace function public.admin_get(_pass text) returns jsonb
 language plpgsql stable security definer set search_path = app, pg_temp as $$
 begin
   perform require_host(_pass);
@@ -378,7 +396,7 @@ begin
                  from teams t join team_stats() s on s.team_id = t.id), '[]'));
 end $$;
 
-create function public.admin_set_event(
+create or replace function public.admin_set_event(
   _pass text, _title text, _subtitle text, _logo_url text,
   _color_primary text, _color_accent text, _jury_weight int, _criteria jsonb
 ) returns void
@@ -416,7 +434,7 @@ begin
     criteria = _criteria;
 end $$;
 
-create function public.admin_change_password(_pass text, _new text) returns void
+create or replace function public.admin_change_password(_pass text, _new text) returns void
 language plpgsql security definer set search_path = app, pg_temp as $$
 begin
   perform require_host(_pass);
@@ -425,7 +443,7 @@ begin
   perform log('password_changed');
 end $$;
 
-create function public.admin_save_team(_pass text, _id int, _name text, _pitch text, _position int)
+create or replace function public.admin_save_team(_pass text, _id int, _name text, _pitch text, _position int)
 returns int
 language plpgsql security definer set search_path = app, pg_temp as $$
 declare new_id int;
@@ -449,7 +467,7 @@ begin
   return _id;
 end $$;
 
-create function public.admin_delete_team(_pass text, _id int) returns void
+create or replace function public.admin_delete_team(_pass text, _id int) returns void
 language plpgsql security definer set search_path = app, pg_temp as $$
 begin
   perform require_host(_pass);
@@ -462,7 +480,7 @@ begin
   delete from teams where id = _id;
 end $$;
 
-create function public.admin_save_juror(_pass text, _id int, _name text) returns int
+create or replace function public.admin_save_juror(_pass text, _id int, _name text) returns int
 language plpgsql security definer set search_path = app, pg_temp as $$
 declare new_id int;
 begin
@@ -479,7 +497,7 @@ begin
   return _id;
 end $$;
 
-create function public.admin_delete_juror(_pass text, _id int) returns void
+create or replace function public.admin_delete_juror(_pass text, _id int) returns void
 language plpgsql security definer set search_path = app, pg_temp as $$
 begin
   perform require_host(_pass);
@@ -491,7 +509,7 @@ begin
 end $$;
 
 -- What the projector shows. _team optional (sets the "current" pitch).
-create function public.admin_set_screen(_pass text, _screen text, _team int default null) returns void
+create or replace function public.admin_set_screen(_pass text, _screen text, _team int default null) returns void
 language plpgsql security definer set search_path = app, pg_temp as $$
 begin
   perform require_host(_pass);
@@ -507,7 +525,7 @@ begin
 end $$;
 
 -- Open (or re-open, before reveal) voting for a team for _seconds.
-create function public.admin_open_voting(_pass text, _team int, _seconds int) returns void
+create or replace function public.admin_open_voting(_pass text, _team int, _seconds int) returns void
 language plpgsql security definer set search_path = app, pg_temp as $$
 declare t teams;
 begin
@@ -525,7 +543,7 @@ begin
               t.name || ' · ' || _seconds || ' s');
 end $$;
 
-create function public.admin_extend(_pass text, _seconds int) returns void
+create or replace function public.admin_extend(_pass text, _seconds int) returns void
 language plpgsql security definer set search_path = app, pg_temp as $$
 declare t teams;
 begin
@@ -540,7 +558,7 @@ begin
   perform log('voting_extended', t.name || ' +' || _seconds || ' s');
 end $$;
 
-create function public.admin_close_now(_pass text) returns void
+create or replace function public.admin_close_now(_pass text) returns void
 language plpgsql security definer set search_path = app, pg_temp as $$
 declare t teams;
 begin
@@ -552,7 +570,7 @@ begin
 end $$;
 
 -- Lock and show results for the current team. Ends jury scoring for it.
-create function public.admin_reveal(_pass text) returns void
+create or replace function public.admin_reveal(_pass text) returns void
 language plpgsql security definer set search_path = app, pg_temp as $$
 declare t teams;
 begin
@@ -570,7 +588,7 @@ begin
 end $$;
 
 -- "Start new event": archives the current session (permanently), then clears votes, scores and the log.
-create function public.admin_reset_all(_pass text, _confirm text) returns void
+create or replace function public.admin_reset_all(_pass text, _confirm text) returns void
 language plpgsql security definer set search_path = app, pg_temp as $$
 begin
   perform require_host(_pass);
@@ -578,7 +596,7 @@ begin
   perform new_session('Host started a new event');
 end $$;
 
-create function public.admin_list_archives(_pass text) returns jsonb
+create or replace function public.admin_list_archives(_pass text) returns jsonb
 language plpgsql stable security definer set search_path = app, pg_temp as $$
 begin
   perform require_host(_pass);
@@ -586,12 +604,51 @@ begin
     'title', snapshot -> 'event' ->> 'title') order by id desc) from archive), '[]');
 end $$;
 
-create function public.admin_get_archive(_pass text, _id bigint) returns jsonb
+create or replace function public.admin_get_archive(_pass text, _id bigint) returns jsonb
 language plpgsql stable security definer set search_path = app, pg_temp as $$
 begin
   perform require_host(_pass);
   return (select snapshot || jsonb_build_object('id', id, 'archived_at', at, 'label', label) from archive where id = _id);
 end $$;
+
+-- ---------- sound ------------------------------------------------------
+create or replace function public.admin_set_sound(_pass text, _sound jsonb) returns void
+language plpgsql security definer set search_path = app, pg_temp as $$
+declare v numeric; k text; c text;
+begin
+  perform require_host(_pass);
+  if jsonb_typeof(_sound -> 'enabled') is distinct from 'boolean' then raise exception 'sound.enabled must be true or false'; end if;
+  v := (_sound ->> 'volume')::numeric;
+  if v is null or v < 0 or v > 1 then raise exception 'sound volume must be 0–1'; end if;
+  if jsonb_typeof(coalesce(_sound -> 'picks', '{}')) is distinct from 'object' then raise exception 'sound.picks must be an object'; end if;
+  for k, c in select key, value from jsonb_each_text(coalesce(_sound -> 'picks', '{}')) loop
+    if c not in ('gen', 'rec', 'custom', 'off') then raise exception 'sound for % must be gen, rec, custom or off', k; end if;
+  end loop;
+  update event set sound = jsonb_build_object('enabled', _sound -> 'enabled', 'volume', v, 'picks', coalesce(_sound -> 'picks', '{}'));
+end $$;
+
+-- Upload (or with _b64 = null, remove) a custom sound for one moment. Max ~3 MB of audio.
+create or replace function public.admin_set_custom_sound(_pass text, _moment text, _mime text, _b64 text) returns void
+language plpgsql security definer set search_path = app, pg_temp as $$
+begin
+  perform require_host(_pass);
+  if coalesce(_moment, '') !~ '^[a-zA-Z]{1,30}$' then raise exception 'invalid moment'; end if;
+  if _b64 is null then
+    delete from custom_sounds where moment = _moment;
+    perform log('custom_sound_removed', _moment);
+    return;
+  end if;
+  if coalesce(_mime, '') !~ '^audio/[a-z0-9.+-]+$' then raise exception 'only audio files can be uploaded'; end if;
+  if length(_b64) > 4200000 then raise exception 'sound file too large (max about 3 MB)'; end if;
+  insert into custom_sounds (moment, mime, b64) values (_moment, _mime, _b64)
+    on conflict (moment) do update set mime = excluded.mime, b64 = excluded.b64;
+  perform log('custom_sound_uploaded', _moment);
+end $$;
+
+create or replace function public.get_custom_sound(_moment text) returns jsonb
+language sql stable security definer set search_path = app, pg_temp as $$
+  select jsonb_build_object('mime', mime, 'b64', b64) from custom_sounds where moment = _moment;
+$$;
 
 -- ---------- permissions ----------------------------------------------
 revoke all on all functions in schema public from public;
@@ -605,5 +662,6 @@ grant execute on function
   public.admin_save_juror(text, int, text), public.admin_delete_juror(text, int),
   public.admin_set_screen(text, text, int), public.admin_open_voting(text, int, int),
   public.admin_extend(text, int), public.admin_close_now(text), public.admin_reveal(text),
-  public.admin_reset_all(text, text), public.admin_list_archives(text), public.admin_get_archive(text, bigint)
+  public.admin_reset_all(text, text), public.admin_list_archives(text), public.admin_get_archive(text, bigint),
+  public.admin_set_sound(text, jsonb), public.admin_set_custom_sound(text, text, text, text), public.get_custom_sound(text)
 to anon, authenticated;

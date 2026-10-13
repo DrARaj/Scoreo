@@ -88,6 +88,24 @@ export function qrSvg(text) {
 }
 export const pageUrl = (p = '') => new URL('./' + p, location.href).href;
 
+// Laptop mode: the laptop also has a public internet address (a Cloudflare tunnel), so phones on mobile data or any
+// other wifi can open the QR / jury links. Ask for it every few seconds (it appears ~15 s after start and can change
+// if the tunnel restarts); until then, and if the internet is down, links use this page's own (wifi) address.
+export function usePublicBase() {
+  const [base, setBase] = useState(pageUrl());
+  useEffect(() => {
+    if (SUPABASE_KEY !== 'local') return;
+    let alive = true;
+    const tick = async () => {
+      try { const r = await (await fetch(pageUrl('public-url'), { cache: 'no-store' })).json(); if (alive) setBase(r.url ? r.url + '/' : pageUrl()); } catch {}
+    };
+    tick();
+    const id = setInterval(tick, 5000);
+    return () => { alive = false; clearInterval(id); };
+  }, []);
+  return base;
+}
+
 export function applyBrand(ev) {
   if (!ev) return;
   const r = document.documentElement.style;

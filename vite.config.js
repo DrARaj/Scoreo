@@ -16,7 +16,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         index: page('index.html'), jury: page('jury.html'), screen: page('screen.html'),
-        host: page('host.html'), results: page('results.html'),
+        host: page('host.html'), results: page('results.html'), soundlab: page('soundlab.html'),
       },
     },
   },

@@ -185,3 +185,43 @@ test('a new session with nothing in it does not create an empty archive', async 
   assert.equal((await rpc('admin_list_archives', P)).length, n);
   assert.match((await rpc('get_results')).log[0].detail, /nothing to archive/);
 });
+
+test('sound settings: host sets them, projector reads them, bad values are refused', async () => {
+  const s0 = (await rpc('get_state', null)).event.sound;
+  assert.equal(s0.enabled, true);
+  assert.equal(typeof s0.volume, 'number');
+  const next = { enabled: false, volume: 0.4, picks: { suspense: 'gen', applause: 'off' } };
+  await rpc('admin_set_sound', P, JSON.stringify(next));
+  assert.deepEqual((await rpc('get_state', null)).event.sound, next);
+  await rejects(rpc('admin_set_sound', 'nope', JSON.stringify(next)), /wrong host password/);
+  await rejects(rpc('admin_set_sound', P, JSON.stringify({ enabled: true, volume: 3, picks: {} })), /volume/);
+  await rejects(rpc('admin_set_sound', P, JSON.stringify({ enabled: true, volume: 0.5, picks: { applause: 'loud' } })), /gen, rec, custom or off/);
+});
+
+test('custom sounds: upload, read back, replace, remove, and limits', async () => {
+  const b64 = Buffer.from('fake-audio-bytes').toString('base64');
+  await rpc('admin_set_custom_sound', P, 'fanfare', 'audio/mpeg', b64);
+  const got = await rpc('get_custom_sound', 'fanfare');
+  assert.equal(got.mime, 'audio/mpeg');
+  assert.equal(got.b64, b64);
+  assert.deepEqual((await rpc('get_state', null)).event.custom_sounds, ['fanfare']);
+  await rejects(rpc('admin_set_custom_sound', P, 'fanfare', 'text/html', b64), /audio/);
+  await rejects(rpc('admin_set_custom_sound', P, 'fanfare', 'audio/mpeg', 'x'.repeat(4_200_001)), /too large/);
+  await rejects(rpc('admin_set_custom_sound', 'nope', 'fanfare', 'audio/mpeg', b64), /wrong host password/);
+  await rpc('admin_set_custom_sound', P, 'fanfare', null, null);
+  assert.equal(await rpc('get_custom_sound', 'fanfare'), null);
+  assert.deepEqual((await rpc('get_state', null)).event.custom_sounds, []);
+});
+
+test('running the schema file again upgrades in place: data, password and archives survive', async () => {
+  const before = await rpc('admin_get', P);
+  const archives = (await rpc('admin_list_archives', P)).length;
+  await db.exec(readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'));
+  const after = await rpc('admin_get', P);                  // same password still works
+  assert.equal(after.team_rows.length, before.team_rows.length);
+  assert.deepEqual(after.jurors.map((j) => j.token), before.jurors.map((j) => j.token));
+  assert.equal((await rpc('admin_list_archives', P)).length, archives);
+  await rpc('admin_open_voting', P, teamA, 60);
+  await rpc('cast_vote', teamA, dev(), true);
+  await rejects(db.query('delete from app.audience_votes'), /votes are final/); // protection still on
+});

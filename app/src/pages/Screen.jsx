@@ -1,9 +1,9 @@
 // Projector. WebGL ShaderGradient background + GSAP-choreographed scenes.
 // Motion rules: ordinary scene changes travel LEFT (exit left, enter from the right, cut mid-motion);
 // the reveal RISES (upward = verdict); the leaderboard ARRIVES (scales down into place).
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { gsap } from 'gsap';
-import { configured, rpc, timed, usePoll, useNow, secondsLeft, qrSvg, pageUrl, applyBrand } from '../lib/api.js';
+import { configured, rpc, timed, usePoll, useNow, now, secondsLeft, qrSvg, usePublicBase, applyBrand } from '../lib/api.js';
 import { Logos, Live, reduced } from '../ui.jsx';
 import SplitText from '../bits/SplitText.jsx';
 import BlurText from '../bits/BlurText.jsx';
@@ -11,11 +11,10 @@ import ShinyText from '../bits/ShinyText.jsx';
 import StarBorder from '../bits/StarBorder.jsx';
 import CountUp from '../bits/CountUp.jsx';
 import ClickSpark from '../bits/ClickSpark.jsx';
+import { useShowSound } from '../lib/showSound.js';
 import './screen.css';
 
 const ShaderBg = lazy(() => import('./ShaderBg.jsx'));
-const url = pageUrl();
-const QR = qrSvg(url);
 const fmt = (n) => String(Math.round((+n || 0) * 10) / 10);
 const GOLD = ['#e6c083', '#c9965e', '#f3dfb5', '#ffffff'];
 
@@ -26,6 +25,9 @@ export default function Screen() {
   const ev = state?.event, t = state?.team;
   useEffect(() => applyBrand(ev), [ev?.color_primary, ev?.color_accent]);
   const rt = t && results?.teams.find((x) => x.id === t.id);
+  const url = usePublicBase();                    // internet address when available, so any phone can open it
+  const QR = useMemo(() => qrSvg(url), [url]);
+  useSecondBoundary(t?.closes_at); // re-render exactly when the countdown changes, so number, tick and lock land together
   const left = t ? secondsLeft(t.closes_at) : 0;
 
   // which scene the host wants; null = its data hasn't arrived yet (keep what's on screen)
@@ -37,9 +39,11 @@ export default function Screen() {
 
   const [shown, setShown] = useState(null);
   const stage = useRef(null);
+  const { needsClick, reveal, transition } = useShowSound(state, shown, left);
   useEffect(() => {
     if (!want || want.key === shown?.key) return;
     if (!shown || reduced()) return setShown(want);
+    transition(shown.kind, want.kind); // whoosh starts with the slide-out and peaks at the hand-over
     gsap.to(stage.current, { x: -160, autoAlpha: 0, duration: 0.38, ease: 'power4.in', onComplete: () => setShown(want) });
   }, [want?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
@@ -88,22 +92,39 @@ export default function Screen() {
         {shown && shown.kind !== 'idle' && <div className="mini-qr">Scan to vote<i dangerouslySetInnerHTML={{ __html: QR }} /></div>}
       </div>
       <main className="scr-stage" ref={stage} aria-live="polite">
-        {shown?.kind === 'idle' && <Idle ev={ev} />}
+        {shown?.kind === 'idle' && <Idle ev={ev} url={url} QR={QR} />}
         {shown?.kind === 'pitch' && team && <Pitch t={team} order={order} total={results?.teams.length} />}
         {shown?.kind === 'voting' && team && <Voting t={team} left={left} judges={results?.jurors.length ?? 0} />}
-        {shown?.kind === 'reveal' && rteam && <Reveal t={rteam} weight={results.event.jury_weight} />}
+        {shown?.kind === 'reveal' && rteam && <Reveal t={rteam} weight={results.event.jury_weight} sound={reveal} />}
         {shown?.kind === 'board' && results && <Board teams={results.teams} />}
       </main>
       {!isFs && <button className="btn" id="fs" onClick={toggleFs}>Full screen (F)</button>}
+      {needsClick && <div className="sound-hint">🔊 Click anywhere or press F to turn on sound</div>}
     </div>
   );
+}
+
+// Re-render exactly at each whole second before closesAt (plus a few ms), instead of up to 250 ms late.
+function useSecondBoundary(closesAt) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!closesAt) return;
+    let timer;
+    const arm = () => {
+      const ms = Date.parse(closesAt) - now();
+      if (ms < -1000) return;
+      timer = setTimeout(() => { setTick((n) => n + 1); arm(); }, ((ms % 1000) + 1000) % 1000 + 5);
+    };
+    arm();
+    return () => clearTimeout(timer);
+  }, [closesAt]);
 }
 
 function toggleFs() {
   return document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 }
 
-function Idle({ ev }) {
+function Idle({ ev, url, QR }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
     if (reduced()) return;
@@ -181,8 +202,11 @@ function Voting({ t, left, judges }) {
   );
 }
 
+const VERDICT_IN = 0.9;  // the three verdict figures rise in over 0.9 s (0.6 s each, 0.15 s apart)
+const LAND_AFTER = 1.2;  // then the final score lands, with the gold sparks and the final hit
+
 // KBC-style staged verdict: title, pause, bars, judges one by one, pause, final score + gold burst.
-function Reveal({ t, weight }) {
+function Reveal({ t, weight, sound }) {
   const [phase, setPhase] = useState(0);
   const ref = useRef(null);
   const spark = useRef(null);
@@ -192,19 +216,20 @@ function Reveal({ t, weight }) {
       const tl = gsap.timeline();
       tl.from('.s-eyebrow, .s-team', { y: 50, autoAlpha: 0, stagger: 0.12, duration: r ? 0.01 : 0.6, ease: 'power4.out' })
         .to({}, { duration: r ? 0 : 0.6 }) // stillness before the numbers
-        .call(() => setPhase(1))
+        .call(() => { setPhase(1); sound?.onPhase(1); })
         .to('.bar .fill', { width: (i, el) => el.dataset.w + '%', duration: r ? 0.01 : 2.2, ease: 'power3.out' })
-        .call(() => setPhase(2))
+        .call(() => { setPhase(2); sound?.onPhase(2, t.jury.length); })
         .from('.judge', { y: 40, autoAlpha: 0, stagger: r ? 0 : 0.35, duration: r ? 0.01 : 0.5, ease: 'back.out(1.5)' })
         .to({}, { duration: r ? 0 : 0.7 }) // the dramatic comma
-        .call(() => setPhase(3))
+        .call(() => { setPhase(3); sound?.onPhase(3, r ? 0 : VERDICT_IN + LAND_AFTER); }) // build-up peaks as the score lands
         .from('.verdict > div', { y: 60, autoAlpha: 0, stagger: 0.15, duration: r ? 0.01 : 0.6, ease: 'power4.out' })
         .call(() => {
+          sound?.onFinal();
           const f = ref.current?.querySelector('.final b'), box = ref.current?.getBoundingClientRect();
           if (!f || !box || r) return;
           const b = f.getBoundingClientRect();
           for (let i = 0; i < 3; i++) setTimeout(() => spark.current?.spark(b.left - box.left + b.width / 2, b.top - box.top + b.height / 2), i * 180);
-        }, null, '+=1.2');
+        }, null, '+=' + LAND_AFTER);
     }, ref);
     return () => ctx.revert();
   }, []);
@@ -229,7 +254,7 @@ function Reveal({ t, weight }) {
           <div><span>Jury ({weight}%)</span><b><CountUp to={t.jury_pct} duration={1.2} startWhen={phase >= 3} /></b></div>
           <div><span>Audience ({100 - weight}%)</span><b><CountUp to={t.invest_pct} duration={1.2} startWhen={phase >= 3} /></b></div>
           <div className="final"><span>Final score</span>
-            <b><ShinyText color="#e6c083" shineColor="#ffffff" speed={2.4}><CountUp to={t.final} duration={1.6} startWhen={phase >= 3} /></ShinyText></b></div>
+            <b><ShinyText color="#e6c083" shineColor="#ffffff" speed={2.4}><CountUp to={t.final} duration={reduced() ? 0.01 : VERDICT_IN + LAND_AFTER} startWhen={phase >= 3} /></ShinyText></b></div>
         </div>
       </ClickSpark>
     </div>

@@ -62,7 +62,7 @@
 
 /* reveal */
 .judges { display: flex; flex-wrap: wrap; gap: 1.6vmin; }
-.judge { border: 1px solid rgba(230,192,131,.3); background: rgba(3,49,79,.55); border-radius: 1.6vmin; padding: 1.4vmin 2.2vmin; min-width: 18vmin; }
+.judge { position: relative; z-index: 2; /* above the final-score sparks (ClickSpark layer is z-index 1) */ border: 1px solid rgba(230,192,131,.3); background: rgba(3,49,79,.55); border-radius: 1.6vmin; padding: 1.4vmin 2.2vmin; min-width: 18vmin; }
 .judge > span { display: block; font: 700 2vmin var(--sans); color: var(--cream); }
 .judge b { font: 400 4.4vmin var(--display); color: #fff; }
 .verdict { display: flex; gap: 6vmin; align-items: flex-end; margin-top: 3.5vmin; }
@@ -85,3 +85,8 @@
 .s-qr .star-border { display: flex; width: 100%; padding: 1.2vmin; }
 .s-qr .qr { width: 100%; }
 .s-qr .qr svg, .mini-qr i svg { display: block; width: 100%; height: auto; }
+
+/* shown until the first click / key press (browsers only allow sound after one) */
+.sound-hint { position: fixed; left: 2vmin; bottom: 2vmin; z-index: 4; padding: 1vmin 1.8vmin; border-radius: 99px; font: 700 1.8vmin var(--sans);
+  color: #021a2b; background: var(--gold-grad); box-shadow: 0 .6vmin 2vmin rgba(0,0,0,.35); animation: hint-in .6s ease both .8s; }
+@keyframes hint-in { from { opacity: 0; transform: translateY(1vmin); } }

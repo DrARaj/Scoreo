@@ -4,3 +4,5 @@ tests/shots/
 tests/demo-video/
 local-data/
 Archive/
+app/public/sound-lab/
+local/bin/

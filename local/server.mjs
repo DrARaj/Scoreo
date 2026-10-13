@@ -8,11 +8,15 @@
 // starts, the folder also receives a full copy of the database. Archives are never deleted by this program.
 import { PGlite } from '@electric-sql/pglite';
 import { createServer } from 'node:http';
-import { readFileSync, writeFileSync, existsSync, mkdirSync, cpSync, rmSync, readdirSync } from 'node:fs';
-import { extname, join, normalize, resolve } from 'node:path';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync, readdirSync, renameSync, openSync, writeSync, fsyncSync, closeSync, copyFileSync, statSync } from 'node:fs';
+import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces, homedir } from 'node:os';
-import { exec } from 'node:child_process';
+import { exec, spawn } from 'node:child_process';
+import { connect } from 'node:net';
+import { createHash } from 'node:crypto';
+import { gzip, gunzipSync, gzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => (args.includes('--' + name) ? args[args.indexOf('--' + name) + 1] : def);
@@ -21,12 +25,16 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const port = +opt('port', 8787);
 const memory = flag('memory');
 const mode = memory ? 'memory' : flag('resume') ? 'resume' : 'fresh';
-const dataDir = resolve(opt('data', join(ROOT, 'local-data', 'current')));
+const stateDir = resolve(opt('data', join(ROOT, 'local-data', 'snapshots'))); // crash-safe snapshots of the database
+// versions before 2026-10-13 kept live database files here (only checked for the real server, never for tests' --data)
+const legacyDir = flag('data') || args.includes('--data') ? join(stateDir, '__no-legacy__') : join(ROOT, 'local-data', 'current');
 // Archives live outside the program folder, so deleting/replacing pitch-poll never takes them with it.
 const archiveDir = resolve(opt('archive', join(homedir(), 'Documents', 'Pitch Poll Archive')));
-const sessionFile = join(dataDir, '..', 'session-folder.txt');
+const sessionFile = join(stateDir, '..', 'session-folder.txt');
 const webDir = join(ROOT, 'dist');
 const say = (m) => console.log(m);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const gzipAsync = promisify(gzip);
 
 // The laptop's wifi address: phones must use this ('localhost' on a phone means the phone itself).
 const lanIp = (() => {
@@ -36,16 +44,27 @@ const lanIp = (() => {
 })();
 
 // ---------- database ----------
-async function openDb() {
-  if (!memory) mkdirSync(dataDir, { recursive: true });
-  const db = new PGlite(memory ? undefined : dataDir);
+// Why snapshots: a database writing its own files can be left unreadable if the laptop or the program is killed
+// mid-write (this happened on 2026-10-13). The database now runs in memory and is saved as whole-database snapshots,
+// each written to a temporary file, flushed to disk, then renamed: a snapshot file is always either complete or absent.
+// The newest 5 are kept; if one won't load, the one before is used.
+async function prepare(db) {
   await db.waitReady;
-  if (!(await db.query("select to_regclass('app.event') as t")).rows[0].t) {
-    await db.exec(`do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
-                   do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;`);
-    await db.exec(readFileSync(join(ROOT, 'supabase', 'schema.sql'), 'utf8'));
-  }
+  await db.exec(`do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
+                 do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;`);
+  // the schema file is safe to re-run: on an existing database it only adds what a newer version needs
+  await db.exec(readFileSync(join(ROOT, 'supabase', 'schema.sql'), 'utf8'));
   return db;
+}
+const fromFile = (file) => new PGlite({ loadDataDir: new Blob([gunzipSync(readFileSync(file))]) });
+const snapshots = () => (existsSync(stateDir) ? readdirSync(stateDir).filter((f) => /^snap-\d+\.tar\.gz$/.test(f)).sort() : []);
+let loadedSnapshot = null;
+async function loadNewestSnapshot() {
+  for (const f of snapshots().reverse()) {
+    try { const d = fromFile(join(stateDir, f)); await d.waitReady; await d.query('select 1 from app.event'); loadedSnapshot = f; return d; }
+    catch (e) { say(`Saved state ${f} could not be loaded (${String(e.message || e).slice(0, 60)}); using the one before.`); }
+  }
+  return null;
 }
 const hasData = async (db) => (await db.query(`select (select count(*) from app.audience_votes) + (select count(*) from app.jury_scores)
   + (select count(*) from app.teams where opened_at is not null) as n`)).rows[0].n > 0;
@@ -64,41 +83,164 @@ function writeExport(folder, snap) {
     ...snap.jury.map((j) => [j.team, j.juror, ...crit.map((n) => (j.scores.find((s) => s.name === n) || {}).score), j.total, j.max_total, j.at])]));
   writeFileSync(join(folder, 'host-log.csv'), csv([['time', 'action', 'detail'], ...snap.log.map((l) => [l.at, l.action, l.detail])]));
 }
-async function exportSession(db, folder) {
+async function exportSession(folder) {
   if (!folder || !(await hasData(db))) return false;
   writeExport(folder, (await db.query('select app.snapshot() as s')).rows[0].s);
   return true;
 }
 const newSessionFolder = () => join(archiveDir, `${stamp()} session`);
 const latestArchiveWithDb = () => existsSync(archiveDir)
-  ? readdirSync(archiveDir).filter((d) => existsSync(join(archiveDir, d, 'database'))).sort().map((d) => join(archiveDir, d)).pop()
+  ? readdirSync(archiveDir).filter((d) => existsSync(join(archiveDir, d, 'database.tar.gz'))).sort().map((d) => join(archiveDir, d)).pop()
   : undefined;
 
+// ---------- requests (PGlite is one connection: run calls one at a time) ----------
+let db;
+let queue = Promise.resolve();
+function serial(fn) { const p = queue.then(fn, fn); queue = p.catch(() => {}); return p; }
+const READS = new Set(['get_state', 'get_results', 'get_ballots', 'jury_get', 'admin_get', 'admin_list_archives', 'admin_get_archive', 'get_custom_sound']);
+function rpc(fn, a) {
+  if (!/^[a-z_]+$/.test(fn)) return Promise.reject(new Error('bad function'));
+  const keys = Object.keys(a).filter((k) => /^_[a-z0-9_]+$/.test(k));
+  const sql = `select public.${fn}(${keys.map((k, i) => `${k} := $${i + 1}`).join(', ')}) as v`;
+  const vals = keys.map((k) => (a[k] !== null && typeof a[k] === 'object' ? JSON.stringify(a[k]) : a[k]));
+  return serial(async () => {
+    let v;
+    await db.exec('set role anon');
+    try { v = (await db.query(sql, vals)).rows[0].v; } finally { await db.exec('reset role'); if (!READS.has(fn)) changed(); }
+    // votes and jury scores are journalled to disk before the phone is told "recorded" (see "vote journal")
+    if (fn === 'cast_vote' && v === 'ok') journal({ k: 'vote', team: a._team, device: a._device, invest: a._invest });
+    if (fn === 'jury_submit' && v === 'ok') {
+      const r = (await db.query(`select s.team_id, s.juror_id, s.scores, s.total, s.max_total, s.created_at from app.jury_scores s
+        join app.jurors j on j.id = s.juror_id where j.token = $1 and s.team_id = $2`, [a._token, a._team])).rows[0];
+      journal({ k: 'jury', ...r });
+    }
+    return v;
+  }).then(async (v) => {
+    // a new event: save it straight away and start a fresh journal (outside the queue, which the save itself uses)
+    if (fn === 'admin_reset_all') { await saveNow(); clearJournal(); }
+    return v;
+  });
+}
+
+// ---------- vote journal ----------
+// Snapshots are saved about a second after a change. So that not even that last second of votes can be lost to a
+// crash, every accepted vote / jury score is appended here and flushed to disk first. After a restart, entries newer
+// than the loaded snapshot are re-applied (idempotently: a vote already present is skipped, never doubled).
+const journalFile = join(stateDir, 'journal.jsonl');
+let journalFd = null;
+function journal(entry) {
+  if (memory) return;
+  journalFd ??= openSync(journalFile, 'a');
+  writeSync(journalFd, JSON.stringify({ ts: Date.now(), at: new Date().toISOString(), ...entry }) + '\n');
+  fsyncSync(journalFd);
+}
+function clearJournal() {
+  if (memory) return;
+  if (journalFd !== null) { closeSync(journalFd); journalFd = null; }
+  writeFileSync(journalFile, '');
+}
+async function replayJournal(sinceTs) {
+  if (memory || !existsSync(journalFile)) return 0;
+  let n = 0;
+  for (const line of readFileSync(journalFile, 'utf8').split('\n')) {
+    let e; try { e = JSON.parse(line); } catch { continue; } // a half-written last line is simply ignored
+    if (!e || e.ts < sinceTs) continue; // same millisecond as the snapshot: re-apply (harmless if already there)
+    try {
+      if (e.k === 'vote') n += (await db.query(`insert into app.audience_votes (team_id, device_id, invest, created_at)
+        values ($1, $2, $3, $4) on conflict do nothing`, [e.team, e.device, e.invest, e.at])).affectedRows || 0;
+      if (e.k === 'jury') n += (await db.query(`insert into app.jury_scores (team_id, juror_id, scores, total, max_total, created_at)
+        values ($1, $2, $3, $4, $5, $6) on conflict do nothing`, [e.team_id, e.juror_id, JSON.stringify(e.scores), e.total, e.max_total, e.created_at])).affectedRows || 0;
+    } catch { /* e.g. its team was created after the snapshot and is gone: skip */ }
+  }
+  return n;
+}
+const snapshotTs = (file) => +(/snap-(\d+)/.exec(file || '') || [])[1] || 0;
+
+// ---------- saving ----------
+async function saveSnapshot() {
+  if (memory) return null;
+  let ts;  // the moment the snapshot is taken: every vote journalled before it is inside it
+  const tar = await serial(() => { ts = Date.now(); return db.dumpDataDir('none'); }); // ~50 ms; votes wait only this long
+  const gz = await gzipAsync(Buffer.from(await tar.arrayBuffer()));  // compressed off the main thread
+  mkdirSync(stateDir, { recursive: true });
+  const name = `snap-${ts}.tar.gz`, tmp = join(stateDir, name + '.tmp');
+  const fd = openSync(tmp, 'w'); writeSync(fd, gz); fsyncSync(fd); closeSync(fd);
+  renameSync(tmp, join(stateDir, name));                             // appears complete, or not at all
+  for (const old of snapshots().slice(0, -5)) rmSync(join(stateDir, old), { force: true });
+  return join(stateDir, name);
+}
+async function saveNow() { if (memory) return null; await saver; dirty = false; return saveSnapshot(); }
+let dirty = false, saver = null;
+function changed() { // save about a second after any change, then at most once a second while votes keep coming
+  if (memory) return;
+  dirty = true;
+  saver ||= (async () => {
+    while (dirty) { await sleep(1000); dirty = false; try { await saveSnapshot(); } catch (e) { console.error('save failed:', e.message); dirty = true; } }
+    saver = null;
+  })();
+}
+
 // ---------- start-up ----------
-let db = await openDb();
+// Already running (Start double-clicked twice)? Leave the saved event alone and just open it.
+const portBusy = await new Promise((ok) => {
+  const s = connect(port, '127.0.0.1', () => { s.destroy(); ok(true); });
+  s.on('error', () => ok(false));
+});
+if (portBusy) {
+  say(`\nPitch Poll is already running in another window. Nothing was changed. Opening it…`);
+  if (!memory && !flag('no-browser')) exec(`start "" "http://${lanIp || 'localhost'}:${port}/host.html"`);
+  await sleep(3000);
+  process.exit(0);
+}
+if (memory) db = await prepare(new PGlite());
+else {
+  mkdirSync(stateDir, { recursive: true }); // first run on a new laptop
+  db = await loadNewestSnapshot();
+  if (!db && existsSync(join(legacyDir, 'PG_VERSION'))) {
+    try { // older versions kept live database files: bring them over once
+      const old = new PGlite(legacyDir); await old.waitReady; await old.query('select 1 from app.event');
+      const tar = await old.dumpDataDir('none'); await old.close();
+      db = new PGlite({ loadDataDir: tar });
+      renameSync(legacyDir, `${legacyDir}-migrated-${stamp()}`);
+      say('Moved the saved event to the new crash-safe format.');
+    } catch (e) {
+      db = null;
+      try { renameSync(legacyDir, `${legacyDir}-damaged-${stamp()}`); } catch {}
+      say('WARNING: the database saved by an older version was damaged and could not be opened. It was kept in\n' +
+          '  local-data (not deleted). Starting with a clean database; past sessions are safe in the Archive folder.');
+    }
+  }
+  db = await prepare(db || new PGlite());
+  const back = await replayJournal(snapshotTs(loadedSnapshot)); // votes from the last moments before a crash
+  if (back) say(`Recovered ${back} vote(s)/score(s) cast just before the last stop.`);
+}
 let sessionFolder = memory ? null : (existsSync(sessionFile) ? readFileSync(sessionFile, 'utf8').trim() : null);
 
 if (mode === 'fresh') {
   if (await hasData(db)) {
     const folder = sessionFolder || newSessionFolder();
-    await exportSession(db, folder);
-    await db.close();
-    cpSync(dataDir, join(folder, 'database'), { recursive: true }); // full copy: Resume can bring it back
-    db = await openDb();
+    await exportSession(folder);
+    copyFileSync(await saveSnapshot(), join(folder, 'database.tar.gz')); // full copy: Resume can bring it back
     say(`Previous session saved to:\n  ${folder}`);
   }
   await db.query("select app.new_session('Laptop: Start Pitch Poll')"); // also kept permanently inside the database
+  clearJournal();
   sessionFolder = newSessionFolder();
   writeFileSync(sessionFile, sessionFolder);
   say('Started a clean session (teams, judges and settings are kept).');
 } else if (mode === 'resume') {
   const last = latestArchiveWithDb();
+  let restored = null;
   if (!(await hasData(db)) && last) {
     // "Start" was pressed after a crash: bring back the last saved session
+    try { restored = await prepare(fromFile(join(last, 'database.tar.gz'))); }
+    catch (e) { // e.g. saved by an older version of the database engine, which this one cannot open
+      say(`The saved session in\n  ${last}\ncould not be opened (${String(e.message || e).slice(0, 60)}). Its CSV files there are still readable.`);
+    }
+  }
+  if (restored) {
     await db.close();
-    rmSync(dataDir, { recursive: true, force: true });
-    cpSync(join(last, 'database'), dataDir, { recursive: true });
-    db = await openDb();
+    db = restored;
     sessionFolder = last;
     writeFileSync(sessionFile, sessionFolder);
     say(`Restored the last saved session from:\n  ${last}`);
@@ -107,39 +249,81 @@ if (mode === 'fresh') {
     say('Resumed the session where it left off.');
   }
 }
+if (!memory) await saveSnapshot();
 
-// ---------- requests (PGlite is one connection: run calls one at a time) ----------
-let queue = Promise.resolve();
-function serial(fn) { const p = queue.then(fn, fn); queue = p.catch(() => {}); return p; }
-function rpc(fn, a) {
-  if (!/^[a-z_]+$/.test(fn)) return Promise.reject(new Error('bad function'));
-  const keys = Object.keys(a).filter((k) => /^_[a-z_]+$/.test(k));
-  const sql = `select public.${fn}(${keys.map((k, i) => `${k} := $${i + 1}`).join(', ')}) as v`;
-  const vals = keys.map((k) => (a[k] !== null && typeof a[k] === 'object' ? JSON.stringify(a[k]) : a[k]));
-  return serial(async () => {
-    await db.exec('set role anon');
-    try { return (await db.query(sql, vals)).rows[0].v; } finally { await db.exec('reset role'); }
-  });
-}
-
-// autosave the running session into its archive folder
+// CSV copy of the running session into its archive folder, every 30 s
 async function autosave() {
   if (memory) return;
-  try { if (await serial(() => exportSession(db, sessionFolder))) lastSave = new Date(); }
-  catch (e) { console.error('autosave failed:', e.message); }
+  try { await serial(() => exportSession(sessionFolder)); } catch (e) { console.error('autosave failed:', e.message); }
 }
-let lastSave = null;
 if (!memory) setInterval(autosave, 30000);
 let stopping = false;
 async function stop() {
   if (stopping) return; stopping = true;
-  await autosave();
-  await serial(() => db.close()).catch(() => {});
+  try { await saver; await saveSnapshot(); await autosave(); } catch (e) { console.error(e.message); }
   process.exit(0);
 }
 for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(s, stop);
 
+// ---------- internet address (Cloudflare quick tunnel) ----------
+// Phones on mobile data or another wifi can't reach the laptop's wifi address, so the laptop also gets a public
+// https address through Cloudflare (free, no account). The QR and jury links switch to it once it's up (~15 s).
+// The tunnel runs as its own process: if Pitch Poll is closed by mistake or crashes, Resume finds it still running
+// and keeps the SAME address, so phones already on the page carry on. A new address only comes after a restart of
+// the laptop (or if the tunnel itself dies; then the QR updates by itself). Without internet: wifi address only.
+const CLOUDFLARED = { version: '2026.9.3', sha256: 'f096265ec2fcbe9bb6e2d64268db167ced3fcbb83d894bdb9e2fcdb26f2ea7e2' };
+const cloudflaredExe = join(ROOT, 'local', 'bin', 'cloudflared.exe');
+const tunnelOn = flag('tunnel') || (!memory && !flag('no-tunnel') && !args.includes('--data')); // tests: off unless --tunnel
+const TUNNEL_METRICS = `127.0.0.1:${20241 + (port - 8787)}`; // where the tunnel reports its address (one per port)
+let publicUrl = null;
+async function tunnelAddress() {
+  try {
+    const r = await fetch(`http://${TUNNEL_METRICS}/quicktunnel`, { signal: AbortSignal.timeout(1500) });
+    const { hostname } = await r.json();
+    return hostname ? 'https://' + hostname : null;
+  } catch { return null; }
+}
+async function ensureCloudflared() { // first run on a new laptop: fetch the pinned version and check it is genuine
+  if (existsSync(cloudflaredExe)) return true;
+  try {
+    say('Downloading the internet-address helper (cloudflared, about 55 MB, first run only)...');
+    const r = await fetch(`https://github.com/cloudflare/cloudflared/releases/download/${CLOUDFLARED.version}/cloudflared-windows-amd64.exe`);
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (createHash('sha256').update(buf).digest('hex') !== CLOUDFLARED.sha256) throw new Error('download did not match the expected file');
+    mkdirSync(dirname(cloudflaredExe), { recursive: true });
+    writeFileSync(cloudflaredExe, buf);
+    return true;
+  } catch (e) { say(`  Could not get cloudflared (${e.message}). Phones must use this laptop's wifi.`); return false; }
+}
+let tunnelStarted = 0;
+async function keepTunnel() {
+  const was = publicUrl;
+  publicUrl = await tunnelAddress();
+  // http2: this campus blocks the tunnel's default (QUIC/UDP) connection. A new tunnel at most once a minute.
+  if (!publicUrl && Date.now() - tunnelStarted > 60000 && await ensureCloudflared()) {
+    tunnelStarted = Date.now();
+    spawn(cloudflaredExe, ['tunnel', '--no-autoupdate', '--protocol', 'http2', '--metrics', TUNNEL_METRICS, '--url', `http://127.0.0.1:${port}`],
+      { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  }
+  if (publicUrl && publicUrl !== was) say(`\n  Internet address (phones on ANY network, mobile data too):\n    ${publicUrl}\n  The QR code on the projector now shows this address.`);
+  if (!publicUrl && was) say('\n  The internet address stopped working; getting a new one (the QR updates by itself). Phones on this wifi still work.');
+}
+
+// pages and scripts go out compressed, and the build's fingerprinted files are cached by the phone and by Cloudflare,
+// so 400 phones loading the page don't saturate the laptop's upload
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+const packed = new Map();
+function sendFile(req, res, file) {
+  const type = types[extname(file)] || 'application/octet-stream';
+  const headers = { 'Content-Type': type, 'Cache-Control': file.includes(`${join('dist', 'assets')}`) ? 'public, max-age=31536000, immutable' : 'no-cache' };
+  if (/text|javascript|svg/.test(type) && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+    let z = packed.get(file);
+    if (!z || z.mtime !== statSync(file).mtimeMs) packed.set(file, z = { mtime: statSync(file).mtimeMs, body: gzipSync(readFileSync(file)) });
+    return res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' }).end(z.body);
+  }
+  res.writeHead(200, headers).end(readFileSync(file));
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -162,16 +346,27 @@ const server = createServer(async (req, res) => {
     res.writeHead(302, { Location: `http://${lanIp}:${port}${url.pathname}${url.search}` });
     return res.end();
   }
+  if (url.pathname === '/public-url') { // the projector / host ask for the internet address for QR codes and links
+    return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ url: publicUrl }));
+  }
   if (url.pathname === '/config.js') {
     return res.writeHead(200, { 'Content-Type': 'text/javascript' })
       .end(`window.PP_CONFIG={SUPABASE_URL:location.origin,SUPABASE_KEY:'local'};`);
   }
   const file = normalize(join(webDir, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));
   if (!file.startsWith(normalize(webDir)) || !existsSync(file)) return res.writeHead(404).end('not found');
-  res.writeHead(200, { 'Content-Type': types[extname(file)] || 'application/octet-stream' }).end(readFileSync(file));
+  sendFile(req, res, file);
 });
 
 const base = `http://${lanIp || 'localhost'}:${port}/`;
+
+// The projector gets its own full-screen Edge window with autoplay allowed, so sound starts without anyone clicking.
+// A separate profile makes the setting apply even when Edge is already open for other things.
+function openProjector(url) {
+  const profile = join(ROOT, 'local-data', 'projector-browser');
+  exec(`start "" msedge --user-data-dir="${profile}" --autoplay-policy=no-user-gesture-required --no-first-run ` +
+       `--no-default-browser-check --start-fullscreen --app="${url}"`);
+}
 server.on('error', (e) => {
   if (e.code !== 'EADDRINUSE') throw e;
   say(`\nPitch Poll is already running in another window. Opening it…`);
@@ -186,9 +381,10 @@ server.listen(port, '0.0.0.0', () => {
 
   Host control panel : ${base}host.html     (password: change-me until you change it)
   Projector screen   : ${base}screen.html
-  Phones scan the QR on the projector. They must be on the same wifi as this laptop.
+  Phones scan the QR on the projector.${tunnelOn ? ' Any network works (mobile data too) once the\n  internet address appears below (about 15 s). Until then, only phones on this wifi.' : ' They must be on the same wifi as this laptop.'}
 ${memory ? '  (test mode: nothing is saved)' : `  This session is saved every 30 s to:\n    ${sessionFolder}`}
 ==============================================================`);
   if (!lanIp) say('  WARNING: no wifi/network found. Only this laptop can open the pages.');
-  if (!memory && !flag('no-browser')) { exec(`start "" "${base}host.html"`); exec(`start "" "${base}screen.html"`); }
+  if (!memory && !flag('no-browser')) { exec(`start "" "${base}host.html"`); openProjector(`${base}screen.html`); }
+  if (tunnelOn) { keepTunnel(); setInterval(keepTunnel, 5000); }
 });

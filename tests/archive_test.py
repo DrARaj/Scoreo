@@ -17,7 +17,10 @@ def ok(cond, msg):
 
 def rpc(fn, **a):
     req = urllib.request.Request(f'{API}/rest/v1/rpc/{fn}', data=json.dumps(a).encode(), headers={'Content-Type': 'application/json'})
-    with urllib.request.urlopen(req, timeout=10) as r: return json.load(r)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r: return json.load(r)
+    except urllib.error.HTTPError as e:  # say which call failed and why, so a failure is never a mystery
+        raise RuntimeError(f'{fn} failed: {e.read().decode(errors="replace")[:300]}') from None
 
 def start(mode):
     p = subprocess.Popen(['node', 'local/server.mjs', '--' + mode, '--no-browser', '--port', str(PORT), '--data', DATA, '--archive', ARCH],
@@ -71,7 +74,7 @@ try:
     d = rpc('admin_get', _pass=P)
     ok([t['name'] for t in d['team_rows']] == ['VaxTrack', 'AirSense'], 'teams are kept')
     ok(sorted(j['token'] for j in d['jurors']) == tokens, 'judges and their printed card links are kept')
-    ok(os.path.isdir(os.path.join(ARCH, session1, 'database')), 'the old session folder has a full copy of its database')
+    ok(os.path.isfile(os.path.join(ARCH, session1, 'database.tar.gz')), 'the old session folder has a full copy of its database')
     ok(len(csv_rows(os.path.join(ARCH, session1, 'audience-votes.csv'))) == 30, 'the old session CSV still has all 30 votes')
     ok(len(csv_rows(os.path.join(ARCH, session1, 'jury-scores.csv'))) == 1, 'the old session CSV has the jury score')
     ok(any(r['action'] == 'voting_opened' for r in csv_rows(os.path.join(ARCH, session1, 'host-log.csv'))), 'the old host log is archived')
@@ -87,6 +90,27 @@ try:
     close_window(s)
     s = start('resume')
     ok(total_votes() == 7, '"Resume Last Session" restored the 7 votes lost by the mistaken Start')
+
+    # 5b. the case that damaged a real database on 2026-10-13: killed in the middle of a burst of votes
+    close_window(s); s = start('fresh')
+    rpc('admin_open_voting', _pass=P, _team=b, _seconds=120)
+    import threading
+    stop_burst = threading.Event(); acked = []; lock = threading.Lock()
+    def burst():
+        while not stop_burst.is_set():
+            try:
+                if rpc('cast_vote', _team=b, _device=str(uuid.uuid4()), _invest=True) == 'ok':
+                    with lock: acked.append(1)   # the server told this phone "your vote is recorded"
+            except Exception: pass
+    workers = [threading.Thread(target=burst, daemon=True) for _ in range(8)]
+    for w in workers: w.start()
+    time.sleep(4); seen = total_votes(); time.sleep(0.7)
+    crash(s); stop_burst.set()
+    s = start('resume')
+    after = total_votes()
+    ok(after >= len(acked), f'killed mid-burst: reopens cleanly and keeps every vote a phone was told was recorded ({after} kept, {len(acked)} confirmed)')
+    rpc('cast_vote', _team=b, _device=str(uuid.uuid4()), _invest=False)
+    ok(total_votes() == after + 1, 'and voting carries on normally after the crash')
 
     # 6. nothing was ever deleted
     ok(session1 in sessions() and session2 in sessions(), f'all session folders still exist: {sessions()}')

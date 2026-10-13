@@ -22,8 +22,13 @@ Two icons on the desktop (also in this folder as `.bat` files):
 |---|---|
 | **Start Pitch Poll** | Saves the previous session to `Documents\Pitch Poll Archive`, then starts a clean one. Opens the host panel and projector screen. |
 | **Resume Last Session** | After a crash, power cut or closed window: carries on exactly where it stopped. If "Start" was pressed by mistake after a crash, it brings the lost session back from the archive. |
+| **Pitch Poll Projector** | Opens the projector screen full screen **with sound already on** (no click). If Pitch Poll isn't running, it starts it. |
 
 - Keep the black window open during the event; close it to stop (the session is saved).
+- Saving is crash-safe: a complete snapshot about a second after every change (written whole or not at all, newest 5 kept),
+  plus every vote and jury score journalled to disk before the phone is told "recorded". Proof: `tests/archive_test.py`
+  kills the program in the middle of a burst of votes and checks that every confirmed vote is still there.
+- Turn off "PC boost" / memory-cleanup tools (e.g. Microsoft PC Manager) on the event laptop: they can close programs.
 - A clean start keeps teams, judges (so printed jury cards keep working), criteria, branding and password.
   It clears votes, jury scores and the host log.
 - Every session has a folder `Documents\Pitch Poll Archive\<date time> session\` with `standings.csv`, `audience-votes.csv`,
@@ -36,6 +41,24 @@ Two icons on the desktop (also in this folder as `.bat` files):
   run the laptop on a phone hotspot.
 
 Proof: `python tests/archive_test.py` (crash, resume, clean start, mistaken Start, downloads: 17 checks).
+
+## Sound
+
+Plays from the projector laptop only (phones stay silent). The projector window opened by the launcher (or the
+**Pitch Poll Projector** icon) has sound on by itself. In an ordinary browser tab, the first click or key press turns it on.
+
+| Moment | Default |
+|---|---|
+| Voting: gong, KBC-style suspense music that speeds up, tick every second, heartbeat in the last 10 s, "lock" stinger, soft pluck as votes arrive | gong recorded, rest generated |
+| "Now pitching" sting, screen-change whoosh | generated |
+| Reveal: drumroll, a rising chime per judge, build-up, final hit, applause | drumroll + applause recorded, rest generated |
+| Leaderboard fanfare | recorded (US Air Force Band, public domain) |
+| Welcome-screen ambience | off |
+
+Host panel → **Sound**: on/off, volume, and per moment *generated / recorded / your uploaded file / off*, with preview.
+Generated sounds are original (Tone.js). Recorded ones are CC0 / public domain: see `app/public/sounds/CREDITS.md`.
+Uploads are for tracks the organisers have the right to play. `soundlab.html` compares every option side by side.
+Proof: `tests/sound_test.py` (18 checks).
 
 ## Online setup (for the real event) (about 20 minutes)
 
