@@ -139,14 +139,49 @@ test('criteria validation', async () => {
   await rejects(rpc('admin_set_event', P, 'T', 'S', null, null, null, 120, JSON.stringify([{ name: 'X', max: 10 }])), /0–100/);
 });
 
-test('reset wipes votes and is logged', async () => {
+test('starting a new event archives the old one first, then wipes votes', async () => {
+  const before = await rpc('get_results');
+  const votesBefore = before.teams.reduce((n, t) => n + t.votes, 0);
+  assert.ok(votesBefore > 0, 'there are votes to archive');
   await rejects(rpc('admin_reset_all', P, 'yes'), /RESET/);
   await rpc('admin_reset_all', P, 'RESET');
   const r = await rpc('get_results');
-  assert.ok(r.teams.every((t) => t.votes === 0 && !t.revealed));
-  assert.equal(r.log[0].action, 'RESET_ALL');
+  assert.ok(r.teams.every((t) => t.votes === 0 && !t.revealed), 'votes wiped');
+  assert.equal(r.log.length, 1);
+  assert.equal(r.log[0].action, 'new_session');
+  assert.match(r.log[0].detail, /archive #\d+/);
+  // setup survives: teams, judges and their card links
+  const after = await rpc('admin_get', P);
+  assert.equal(after.team_rows.length, 2);
+  assert.deepEqual(after.jurors.map((j) => j.token).sort(), Object.values(tokens).sort());
+  // the archive really holds every vote, every judge score and the host log
+  const list = await rpc('admin_list_archives', P);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].votes, votesBefore);
+  const snap = await rpc('admin_get_archive', P, list[0].id);
+  assert.equal(snap.audience.length, votesBefore);
+  assert.equal(snap.jury.length, list[0].scores);
+  assert.ok(snap.log.some((l) => l.action === 'revealed'));
+  assert.ok(snap.standings.length === 2 && snap.standings[0].final !== undefined);
+  assert.equal(JSON.stringify(snap).includes(Object.values(tokens)[0]), false, 'jury card links are not in archives');
+  await rejects(rpc('admin_list_archives', 'nope'), /wrong host password/);
   // trigger protection is back on after the reset
   await rpc('admin_open_voting', P, teamB, 60);
   await rpc('cast_vote', teamB, dev(), true);
   await rejects(db.query('delete from app.audience_votes'), /votes are final/);
+});
+
+test('archives are permanent, even for the database owner', async () => {
+  await rejects(db.query('delete from app.archive'), /archives are permanent/);
+  await rejects(db.query("update app.archive set label = 'x'"), /archives are permanent/);
+  await db.exec('set role anon');
+  try { await rejects(db.query('select * from app.archive'), /permission denied/); } finally { await db.exec('reset role'); }
+});
+
+test('a new session with nothing in it does not create an empty archive', async () => {
+  await rpc('admin_reset_all', P, 'RESET');           // archives the one vote cast above
+  const n = (await rpc('admin_list_archives', P)).length;
+  await rpc('admin_reset_all', P, 'RESET');           // nothing happened since: no new archive
+  assert.equal((await rpc('admin_list_archives', P)).length, n);
+  assert.match((await rpc('get_results')).log[0].detail, /nothing to archive/);
 });

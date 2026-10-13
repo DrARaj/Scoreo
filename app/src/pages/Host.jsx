@@ -44,7 +44,7 @@ export default function Host() {
         <details className="card"><summary>Teams</summary><Teams key={'t' + version} rows={data.team_rows} act={act} bump={bump} /></details>
         <details className="card"><summary>Jury</summary><Jurors data={data} act={act} bump={bump} /></details>
         <details className="card"><summary>Event, branding and scoring</summary><EventForm key={'e' + version} ev={data.event} act={act} bump={bump} /></details>
-        <details className="card"><summary>Password and reset</summary><Danger act={act} setPass={setPass} bump={bump} /></details>
+        <details className="card"><summary>New event and archives</summary><Danger act={act} setPass={setPass} bump={bump} pass={pass} /></details>
         <p className="small"><a href="results.html" target="_blank">Public results page</a> · <a href="./" target="_blank">Audience voting page</a> · <a href="screen.html" target="_blank">Big screen</a></p>
       </main>
     </>
@@ -183,7 +183,7 @@ function Jurors({ data, act, bump }) {
     w.document.write(`<!doctype html><meta charset="utf-8"><title>Jury cards</title>
       <style>body{font-family:Georgia,serif;margin:0;color:#03314f}.c{width:48%;display:inline-block;box-sizing:border-box;border:2px solid #c9965e;border-radius:14px;padding:16px;margin:1%;page-break-inside:avoid;text-align:center;vertical-align:top}
       .c svg{width:58%}.c h2{margin:6px 0}.c p{font-size:11px;word-break:break-all;color:#444;font-family:sans-serif}.c img{height:34px}</style>
-      ${data.jurors.map((j) => `<div class="c"><img src="${pageUrl('brand/alpha.png')}"> <img src="${pageUrl('brand/iiph.png')}"><p><b>${esc(data.event.title)}</b><br>Personal jury card. Do not share.</p>
+      ${data.jurors.map((j) => `<div class="c"><img src="${pageUrl('brand/alpha.svg')}"> <img src="${pageUrl('brand/iiph.png')}"><p><b>${esc(data.event.title)}</b><br>Personal jury card. Do not share.</p>
         <h2>${esc(j.name)}</h2>${qrSvg(juryUrl(j.token))}<p>${esc(juryUrl(j.token))}</p></div>`).join('')}
       <script>onload=()=>setTimeout(print,300)<\/script>`);
     w.document.close();
@@ -252,9 +252,53 @@ function EventForm({ ev, act, bump }) {
   );
 }
 
-function Danger({ act, setPass, bump }) {
+function csvDownload(name, rows) {
+  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const blob = new Blob([rows.map((r) => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' });
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// Every finished session, kept permanently in the database. Downloads as CSV.
+function Archives({ pass, version }) {
+  const [list, setList] = useState(null);
+  useEffect(() => { rpc('admin_list_archives', { _pass: pass }).then(setList).catch(() => setList([])); }, [pass, version]);
+  // one click = one file (browsers block several downloads from a single click)
+  async function download(a, kind) {
+    const s = await rpc('admin_get_archive', { _pass: pass, _id: a.id });
+    const day = new Date(a.at).toLocaleString('sv-SE').slice(0, 16).replace(/[: ]/g, '-');
+    const crit = (s.event.criteria || []).map((c) => c.name);
+    const name = `archive-${a.id}-${day}-${kind}.csv`;
+    if (kind === 'standings') csvDownload(name, [['rank', 'team', 'revealed', 'invest', 'pass', 'audience %', 'jury %', 'judges', 'final'],
+      ...s.standings.map((t, i) => [i + 1, t.team, t.revealed ? 'yes' : 'no', t.invest, t.pass, t.invest_pct, t.jury_pct, t.jurors_scored, t.final])]);
+    if (kind === 'audience-votes') csvDownload(name, [['team', 'phone code', 'vote', 'time'], ...s.audience.map((v) => [v.team, v.device, v.vote, v.at])]);
+    if (kind === 'jury-scores') csvDownload(name, [['team', 'judge', ...crit, 'total', 'max', 'time'],
+      ...s.jury.map((j) => [j.team, j.juror, ...crit.map((n) => (j.scores.find((x) => x.name === n) || {}).score), j.total, j.max_total, j.at])]);
+    if (kind === 'host-log') csvDownload(name, [['time', 'action', 'detail'], ...s.log.map((l) => [l.at, l.action, l.detail])]);
+  }
+  if (!list) return <p className="muted small">Loading archives…</p>;
+  if (!list.length) return <p className="muted small">No archived sessions yet. One is created automatically every time a new event is started.</p>;
+  return (
+    <div className="scroll-x"><table>
+      <thead><tr><th>#</th><th>Archived</th><th>Why</th><th className="num">Audience votes</th><th className="num">Jury scores</th><th>Download (CSV)</th></tr></thead>
+      <tbody>{list.map((a) => (
+        <tr key={a.id}><td>{a.id}</td><td>{new Date(a.at).toLocaleString()}</td><td className="small">{a.label}</td>
+          <td className="num">{a.votes}</td><td className="num">{a.scores}</td>
+          <td><div className="row">
+            <button className="btn sm ghost" onClick={() => download(a, 'standings')}>Standings</button>
+            <button className="btn sm ghost" onClick={() => download(a, 'audience-votes')}>Audience votes</button>
+            <button className="btn sm ghost" onClick={() => download(a, 'jury-scores')}>Jury scores</button>
+            <button className="btn sm ghost" onClick={() => download(a, 'host-log')}>Host log</button>
+          </div></td></tr>
+      ))}</tbody>
+    </table></div>
+  );
+}
+
+function Danger({ act, setPass, bump, pass }) {
   const [np, setNp] = useState('');
   const [conf, setConf] = useState('');
+  const [archVersion, setArchVersion] = useState(0);
   return (
     <>
       <form className="row" onSubmit={async (e) => {
@@ -265,15 +309,19 @@ function Danger({ act, setPass, bump }) {
         <button className="btn">Change password</button>
       </form>
       <hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '20px 0' }} />
-      <p><strong>Reset after rehearsal.</strong> Deletes every audience vote and jury score and sets all teams back to "not started". Teams, judges and settings stay. The reset is recorded in the public log.</p>
+      <p><strong>Start new event.</strong> Saves the current session to the archive below (every vote, every jury score, the host log),
+        then clears votes, scores and the log so the next event starts clean. Teams, judges (and their printed cards) and settings stay.</p>
       <form className="row" onSubmit={async (e) => {
         e.preventDefault();
-        if (!confirm('Delete ALL audience votes and jury scores? This cannot be undone.')) return;
-        if (await act('admin_reset_all', { _confirm: conf }, 'All votes deleted')) { setConf(''); bump(); }
+        if (!confirm('Archive this session and start a clean event?')) return;
+        if (await act('admin_reset_all', { _confirm: conf }, 'Session archived. New event started.')) { setConf(''); bump(); setArchVersion((v) => v + 1); }
       }}>
         <input placeholder="Type RESET" required value={conf} onChange={(e) => setConf(e.target.value)} style={{ flex: '1 1 10rem' }} />
-        <button className="btn danger">Delete all votes</button>
+        <button className="btn danger">Start new event</button>
       </form>
+      <h3 style={{ marginTop: 22 }}>Archives</h3>
+      <p className="muted small">Kept permanently. Nobody, including the host, can edit or delete them.</p>
+      <Archives pass={pass} version={archVersion} />
     </>
   );
 }

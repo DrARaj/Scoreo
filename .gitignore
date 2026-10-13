@@ -2,3 +2,5 @@ node_modules/
 dist/
 tests/shots/
 tests/demo-video/
+local-data/
+Archive/

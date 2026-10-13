@@ -69,12 +69,23 @@ create table app.audit_log (
   detail text not null default ''
 );
 
+-- Finished sessions. Written before every "new event"; can never be changed or deleted.
+create table app.archive (
+  id       bigserial primary key,
+  at       timestamptz not null default now(),
+  label    text not null,
+  votes    int not null,
+  scores   int not null,
+  snapshot jsonb not null      -- standings, every audience vote, every jury score, host log
+);
+
 alter table app.event          enable row level security;
 alter table app.teams          enable row level security;
 alter table app.jurors         enable row level security;
 alter table app.audience_votes enable row level security;
 alter table app.jury_scores    enable row level security;
 alter table app.audit_log      enable row level security;
+alter table app.archive        enable row level security;
 
 -- >>> CHANGE THIS PASSWORD <<<
 insert into app.event (host_hash)
@@ -82,7 +93,7 @@ values (encode(sha256(convert_to('change-me', 'UTF8')), 'hex'));
 
 -- ---------- votes are append-only --------------------------------------
 -- Nobody (not even the host functions) can edit or delete a vote.
--- Only admin_reset_all (rehearsal wipe, publicly logged) sets the bypass flag.
+-- Only app.new_session (archives first, then wipes) sets the bypass flag.
 
 create function app.forbid_change() returns trigger
 language plpgsql as $$
@@ -97,6 +108,14 @@ create trigger audience_votes_final before update or delete on app.audience_vote
   for each row execute function app.forbid_change();
 create trigger jury_scores_final before update or delete on app.jury_scores
   for each row execute function app.forbid_change();
+
+create function app.forbid_archive_change() returns trigger
+language plpgsql as $$
+begin
+  raise exception 'archives are permanent and cannot be changed';
+end $$;
+create trigger archive_permanent before update or delete on app.archive
+  for each row execute function app.forbid_archive_change();
 
 -- ---------- helpers (private) -----------------------------------------
 
@@ -147,6 +166,49 @@ language sql stable security definer set search_path = app, pg_temp as $$
   left join a on a.team_id = t.id
   left join j on j.team_id = t.id;
 $$;
+
+-- Everything about the current session, for the archive (jury card links are deliberately left out).
+create function app.snapshot() returns jsonb
+language sql stable security definer set search_path = app, pg_temp as $$
+  select jsonb_build_object(
+    'taken_at', now(),
+    'event', (select jsonb_build_object('title', title, 'subtitle', subtitle, 'jury_weight', jury_weight, 'criteria', criteria) from event),
+    'standings', coalesce((select jsonb_agg(jsonb_build_object('team', t.name, 'revealed', t.revealed,
+        'invest', s.invest, 'pass', s.pass, 'invest_pct', s.invest_pct, 'jury_pct', s.jury_pct,
+        'jurors_scored', s.jurors_scored, 'final', s.final) order by s.final desc, s.jury_pct desc)
+      from teams t join team_stats() s on s.team_id = t.id), '[]'),
+    'audience', coalesce((select jsonb_agg(jsonb_build_object('team', t.name, 'device', left(md5(v.device_id::text), 10),
+        'vote', case when v.invest then 'Invest' else 'Pass' end, 'at', v.created_at) order by v.created_at)
+      from audience_votes v join teams t on t.id = v.team_id), '[]'),
+    'jury', coalesce((select jsonb_agg(jsonb_build_object('team', t.name, 'juror', j.name, 'scores', s.scores,
+        'total', s.total, 'max_total', s.max_total, 'at', s.created_at) order by s.created_at)
+      from jury_scores s join teams t on t.id = s.team_id join jurors j on j.id = s.juror_id), '[]'),
+    'log', coalesce((select jsonb_agg(jsonb_build_object('at', at, 'action', action, 'detail', detail) order by id)
+      from audit_log), '[]'));
+$$;
+
+-- Archive the current session (if anything happened in it), then start a clean one.
+-- Keeps teams, judges (and their card links), criteria, branding and the password.
+create function app.new_session(_label text) returns bigint
+language plpgsql security definer set search_path = app, pg_temp as $$
+declare aid bigint; nv int; nj int;
+begin
+  select count(*) into nv from audience_votes;
+  select count(*) into nj from jury_scores;
+  if nv > 0 or nj > 0 or exists (select 1 from teams where opened_at is not null) then
+    insert into archive (label, votes, scores, snapshot) values (_label, nv, nj, snapshot()) returning id into aid;
+  end if;
+  perform set_config('app.allow_wipe', 'on', true);
+  delete from audience_votes;
+  delete from jury_scores;
+  perform set_config('app.allow_wipe', 'off', true);
+  update teams set opened_at = null, closes_at = null, revealed = false;
+  update event set current_team = null, screen = 'idle';
+  delete from audit_log;  -- it is inside the archive
+  perform log('new_session', case when aid is null then 'started (nothing to archive)'
+    else 'previous session saved as archive #' || aid || ' (' || nv || ' audience votes, ' || nj || ' jury scores)' end);
+  return aid;
+end $$;
 
 revoke all on all functions in schema app from public;
 
@@ -507,22 +569,28 @@ begin
   update event set screen = 'reveal';
 end $$;
 
--- Wipe rehearsal data. The only path that can delete votes; it is logged.
+-- "Start new event": archives the current session (permanently), then clears votes, scores and the log.
 create function public.admin_reset_all(_pass text, _confirm text) returns void
 language plpgsql security definer set search_path = app, pg_temp as $$
-declare nv int; nj int;
 begin
   perform require_host(_pass);
   if _confirm is distinct from 'RESET' then raise exception 'type RESET to confirm'; end if;
-  select count(*) into nv from audience_votes;
-  select count(*) into nj from jury_scores;
-  perform set_config('app.allow_wipe', 'on', true);
-  delete from audience_votes;
-  delete from jury_scores;
-  perform set_config('app.allow_wipe', 'off', true);
-  update teams set opened_at = null, closes_at = null, revealed = false;
-  update event set current_team = null, screen = 'idle';
-  perform log('RESET_ALL', 'deleted ' || nv || ' audience votes and ' || nj || ' jury scores');
+  perform new_session('Host started a new event');
+end $$;
+
+create function public.admin_list_archives(_pass text) returns jsonb
+language plpgsql stable security definer set search_path = app, pg_temp as $$
+begin
+  perform require_host(_pass);
+  return coalesce((select jsonb_agg(jsonb_build_object('id', id, 'at', at, 'label', label, 'votes', votes, 'scores', scores,
+    'title', snapshot -> 'event' ->> 'title') order by id desc) from archive), '[]');
+end $$;
+
+create function public.admin_get_archive(_pass text, _id bigint) returns jsonb
+language plpgsql stable security definer set search_path = app, pg_temp as $$
+begin
+  perform require_host(_pass);
+  return (select snapshot || jsonb_build_object('id', id, 'archived_at', at, 'label', label) from archive where id = _id);
 end $$;
 
 -- ---------- permissions ----------------------------------------------
@@ -537,5 +605,5 @@ grant execute on function
   public.admin_save_juror(text, int, text), public.admin_delete_juror(text, int),
   public.admin_set_screen(text, text, int), public.admin_open_voting(text, int, int),
   public.admin_extend(text, int), public.admin_close_now(text), public.admin_reveal(text),
-  public.admin_reset_all(text, text)
+  public.admin_reset_all(text, text), public.admin_list_archives(text), public.admin_get_archive(text, bigint)
 to anon, authenticated;

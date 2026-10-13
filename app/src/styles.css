@@ -36,6 +36,9 @@ a { color: var(--petrol); }
 .serif { font-family: var(--serif); }
 .center { text-align: center; }
 [hidden] { display: none !important; }
+/* react-bits SplitText sets overflow: hidden on its box; with tight display line-heights that cuts the bottoms of
+   g/y/p. The letters already fade in from transparent, so the clip isn't needed for the effect. */
+.split-parent { overflow: visible !important; }
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .wrap { max-width: 34rem; margin: 0 auto; padding: 0 16px; }
 .wide { max-width: 74rem; }

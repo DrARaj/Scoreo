@@ -80,6 +80,7 @@ export default function Screen() {
     <div className="scr">
       {!reduced() && gpuOk && <Suspense fallback={null}><ShaderBg mood={mood} /></Suspense>}
       <div className="scr-scrim" />
+      {shown?.kind === 'idle' && <img className="s-campus" src="brand/campus.webp" alt="" />}
       <div className="scr-top">
         <div className="scr-brand" style={{ visibility: shown?.kind === 'idle' ? 'hidden' : 'visible' }}>
           <Logos /><div><strong>{ev?.title}</strong><span>{ev?.subtitle}</span></div>
@@ -115,7 +116,7 @@ function Idle({ ev }) {
   return (
     <div className="s-idle" ref={ref}>
       <div>
-        <img className="s-alpha" src="brand/alpha.png" alt="" />
+        <img className="s-alpha" src="brand/alpha.svg" alt="" />
         <SplitText text={ev.title} tag="h1" textAlign="left" splitType="words" delay={90} duration={0.9} from={{ opacity: 0, y: 60 }} />
         <ShinyText text={ev.subtitle} className="s-sub" color="#c9965e" shineColor="#fff4dc" speed={3.2} />
         <p className="s-theme">&ldquo;Advancing Health through Innovation, Equity and Resilience&rdquo;</p>

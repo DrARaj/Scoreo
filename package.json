@@ -9,9 +9,11 @@
   },
   "scripts": {
     "test": "node --test tests/db.test.mjs",
-    "dev": "node tests/dev-server.mjs",
+    "dev": "node local/server.mjs --memory",
     "build": "vite build",
-    "dev:ui": "vite"
+    "dev:ui": "vite",
+    "start": "node local/server.mjs --fresh",
+    "resume": "node local/server.mjs --resume"
   },
   "keywords": [],
   "author": "",

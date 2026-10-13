@@ -50,7 +50,7 @@ export function Footer() {
 export function Logos() {
   return (
     <div className="logos">
-      <img src="brand/alpha.png" alt="ACIES" />
+      <img src="brand/alpha.svg" alt="ACIES" />
       <img src="brand/iiph.png" alt="Indian Institute of Public Health Gandhinagar" />
     </div>
   );

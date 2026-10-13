@@ -4,7 +4,7 @@ import { ShaderGradientCanvas, ShaderGradient } from '@shadergradient/react';
 
 const BASE = {
   // wide "water" framing: a big navy wave with a gold rim, like the brochure's swoosh
-  type: 'waterPlane', animate: 'on', lightType: '3d', grain: 'on', brightness: 0.9,
+  type: 'waterPlane', animate: 'on', lightType: '3d', grain: 'off', brightness: 0.55, // built-in grain is a fixed, heavy halftone; screen.css adds a fine one
   cAzimuthAngle: 180, cPolarAngle: 80, cDistance: 5, cameraZoom: 1,
   positionX: 0, positionY: 0, positionZ: 0, rotationX: 0, rotationY: 0, rotationZ: 0,
   uAmplitude: 1, uFrequency: 5.5, reflection: 0.1,
@@ -17,7 +17,7 @@ export const MOODS = {
   idle:        { uSpeed: 0.1,  uStrength: 2.6, uDensity: 1.1 },
   voting:      { uSpeed: 0.26, uStrength: 3,   uDensity: 1.2, color1: '#3a7cc2' },
   urgent:      { uSpeed: 0.45, uStrength: 3.2, uDensity: 1.3, color3: '#d08a6a' },
-  reveal:      { uSpeed: 0.18, uStrength: 3.1, uDensity: 1.1 },
+  reveal:      { uSpeed: 0.18, uStrength: 3.1, uDensity: 1.1, brightness: 0.65 },
   leaderboard: { uSpeed: 0.12, uStrength: 2.8, uDensity: 1.1 },
 };
 

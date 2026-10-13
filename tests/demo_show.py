@@ -1,7 +1,7 @@
 """Live demo: 300 audience phones + 6 judges run real rounds; the projector, host and one phone are recorded.
 
    python ~/.claude/skills/webapp-testing/scripts/with_server.py \
-       --server "node tests/dev-server.mjs 8787" --port 8787 -- python tests/demo_show.py
+       --server "node local/server.mjs --memory --port 8787" --port 8787 -- python tests/demo_show.py
 
 Real browsers (through the actual UI): projector, host panel, all 6 judges, 2 audience phones.
 The other 298 audience phones make exactly the requests the voting page makes, at the same pace

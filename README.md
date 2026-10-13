@@ -14,7 +14,30 @@ Design and decisions: [docs/design.md](docs/design.md).
 | `host.html` | Organiser (laptop or phone) | Run the show, teams, judges, branding, criteria |
 | `results.html` | Anyone | Standings, every judge's scores, CSV downloads, host action log |
 
-## One-time setup (about 20 minutes)
+## Running it on this laptop (rehearsals, or as the event-day backup)
+
+Two icons on the desktop (also in this folder as `.bat` files):
+
+| Icon | What it does |
+|---|---|
+| **Start Pitch Poll** | Saves the previous session to `Documents\Pitch Poll Archive`, then starts a clean one. Opens the host panel and projector screen. |
+| **Resume Last Session** | After a crash, power cut or closed window: carries on exactly where it stopped. If "Start" was pressed by mistake after a crash, it brings the lost session back from the archive. |
+
+- Keep the black window open during the event; close it to stop (the session is saved).
+- A clean start keeps teams, judges (so printed jury cards keep working), criteria, branding and password.
+  It clears votes, jury scores and the host log.
+- Every session has a folder `Documents\Pitch Poll Archive\<date time> session\` with `standings.csv`, `audience-votes.csv`,
+  `jury-scores.csv`, `host-log.csv` and `snapshot.json`, saved every 30 s while running. When the next session
+  starts it also gets a full `database\` copy. Nothing in it is ever deleted by the program. It is kept outside the program folder on purpose:
+  deleting or replacing `pitch-poll` never touches the archives. Desktop shortcut: **Pitch Poll Archive**.
+- The same archive is also kept inside the database; the host panel → **New event and archives** lists every
+  session with CSV downloads.
+- Phones must be on the same wifi as the laptop. If the wifi blocks devices from reaching each other,
+  run the laptop on a phone hotspot.
+
+Proof: `python tests/archive_test.py` (crash, resume, clean start, mistaken Start, downloads: 17 checks).
+
+## Online setup (for the real event) (about 20 minutes)
 
 1. **Create the database.** Sign up at [supabase.com](https://supabase.com) (free) → New project.
 2. **Load the schema.** Open `supabase/schema.sql`, change `'change-me'` on the line marked
@@ -82,7 +105,7 @@ cards private: anyone holding them can act as the host or that judge.
 npm install
 npm test                 # schema + voting rules in an in-memory Postgres
 npm run build            # → dist/
-npm run dev              # serves dist/ + a local database on http://localhost:8787 (password: change-me)
+npm run dev              # test server with an in-memory database on http://localhost:8787 (password: change-me)
 npm run dev:ui           # hot-reload UI on http://localhost:5173 (keep `npm run dev` running for the API)
 python tests/e2e.py      # browser run of a whole round, screenshots in tests/shots
 node tests/load.mjs http://localhost:8787 local-dev change-me 400 30
