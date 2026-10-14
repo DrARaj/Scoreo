@@ -4,6 +4,7 @@ import qrcode from 'qrcode-generator';
 
 const { SUPABASE_URL = '', SUPABASE_KEY = '' } = window.PP_CONFIG || {};
 export const configured = !!SUPABASE_URL && !SUPABASE_URL.includes('YOUR-PROJECT');
+export const laptop = SUPABASE_KEY === 'local'; // served by local/server.mjs (address can change) vs the online site
 
 export async function rpc(fn, args = {}) {
   const headers = { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' };
@@ -94,7 +95,7 @@ export const pageUrl = (p = '') => new URL('./' + p, location.href).href;
 export function usePublicBase() {
   const [base, setBase] = useState(pageUrl());
   useEffect(() => {
-    if (SUPABASE_KEY !== 'local') return;
+    if (!laptop) return;
     let alive = true;
     const tick = async () => {
       try { const r = await (await fetch(pageUrl('public-url'), { cache: 'no-store' })).json(); if (alive) setBase(r.url ? r.url + '/' : pageUrl()); } catch {}

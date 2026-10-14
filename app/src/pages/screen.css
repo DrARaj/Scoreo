@@ -61,14 +61,19 @@
 .closed-stamp { font: 400 6vmin/1 var(--display); color: var(--gold-hi); border: .5vmin solid var(--gold-hi); border-radius: 2vmin; padding: 2vmin 3vmin; transform: rotate(-5deg); display: inline-block; }
 
 /* reveal */
-.judges { display: flex; flex-wrap: wrap; gap: 1.6vmin; }
-.judge { position: relative; z-index: 2; /* above the final-score sparks (ClickSpark layer is z-index 1) */ border: 1px solid rgba(230,192,131,.3); background: rgba(3,49,79,.55); border-radius: 1.6vmin; padding: 1.4vmin 2.2vmin; min-width: 18vmin; }
-.judge > span { display: block; font: 700 2vmin var(--sans); color: var(--cream); }
-.judge b { font: 400 4.4vmin var(--display); color: #fff; }
-.verdict { display: flex; gap: 6vmin; align-items: flex-end; margin-top: 3.5vmin; }
-.verdict > div > span { display: block; font: 700 2.2vmin var(--sans); color: var(--cream); }
-.verdict b { font: 400 6vmin/1 var(--display); color: #fff; }
-.verdict .final b { font-size: 12vmin; }
+/* judges: one full-width row, every card stretched to an equal share of the width */
+.judges { display: flex; gap: 1.6vmin; }
+.judge { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; text-align: center; position: relative; z-index: 2; /* above the final-score sparks (ClickSpark layer is z-index 1) */ border: 1px solid rgba(230,192,131,.3); background: rgba(3,49,79,.55); border-radius: 1.6vmin; padding: 1.6vmin 2vmin; }
+.judge > span { display: block; font: 700 2.7vmin/1.15 var(--sans); color: var(--cream); text-wrap: balance; overflow-wrap: anywhere; }
+.judge b { display: block; margin-top: auto; padding-top: .6vmin; font: 400 6vmin/1 var(--display); color: #fff; font-variant-numeric: tabular-nums; }
+/* verdict: jury | FINAL | audience, final in the centre of the screen (DOM order kept so final still lands last) */
+.verdict { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; justify-items: center; gap: 6vmin; margin-top: 3.5vmin; text-align: center; }
+.verdict > div:nth-child(1) { grid-column: 1; grid-row: 1; }
+.verdict > div:nth-child(2) { grid-column: 3; grid-row: 1; }
+.verdict > .final { grid-column: 2; grid-row: 1; }
+.verdict > div > span { display: block; font: 700 2.6vmin var(--sans); color: var(--cream); }
+.verdict b { font: 400 7vmin/1 var(--display); color: #fff; font-variant-numeric: tabular-nums; }
+.verdict .final b { font-size: 13vmin; }
 
 /* leaderboard */
 .board { list-style: none; padding: 0; margin: 2vmin 0 0; display: grid; gap: 1.1vmin; }

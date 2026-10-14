@@ -493,6 +493,9 @@ begin
     perform log('juror_added', btrim(_name));
     return new_id;
   end if;
+  if (select name from jurors where id = _id) is distinct from btrim(_name) then
+    perform log('juror_renamed', coalesce((select name from jurors where id = _id), '#' || _id) || ' → ' || btrim(_name));
+  end if;
   update jurors set name = btrim(_name) where id = _id;
   return _id;
 end $$;

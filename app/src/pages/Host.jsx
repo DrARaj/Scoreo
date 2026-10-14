@@ -1,7 +1,7 @@
 // Host control panel (laptop or phone). Everything here calls password-checked database functions.
 import { useEffect, useRef, useState } from 'react';
 import Lenis from 'lenis';
-import { configured, rpc, timed, usePoll, useNow, secondsLeft, isOpen, qrSvg, pageUrl, usePublicBase, applyBrand } from '../lib/api.js';
+import { configured, laptop, rpc, timed, usePoll, useNow, secondsLeft, isOpen, qrSvg, pageUrl, usePublicBase, applyBrand } from '../lib/api.js';
 import { Masthead, toast, Live, useEnter, Ring, reduced } from '../ui.jsx';
 import { MOMENTS, RECORDED, DEFAULT_PICKS, createDirector } from '../lib/showSound.js';
 import * as S from '../lib/sounds.js';
@@ -189,13 +189,16 @@ function Jurors({ data, act, bump }) {
       <style>body{font-family:Georgia,serif;margin:0;color:#03314f}.c{width:48%;display:inline-block;box-sizing:border-box;border:2px solid #c9965e;border-radius:14px;padding:16px;margin:1%;page-break-inside:avoid;text-align:center;vertical-align:top}
       .c svg{width:58%}.c h2{margin:6px 0}.c p{font-size:11px;word-break:break-all;color:#444;font-family:sans-serif}.c img{height:34px}</style>
       ${data.jurors.map((j) => `<div class="c"><img src="${pageUrl('brand/alpha.svg')}"> <img src="${pageUrl('brand/iiph.png')}"><p><b>${esc(data.event.title)}</b><br>Personal jury card. Do not share.</p>
-        <h2>${esc(j.name)}</h2>${qrSvg(juryUrl(j.token))}<p>${esc(juryUrl(j.token))}</p></div>`).join('')}
-      <script>onload=()=>setTimeout(print,300)<\/script>`);
+        <h2>${esc(j.name)}</h2>${qrSvg(juryUrl(j.token))}<p>${esc(juryUrl(j.token))}</p></div>`).join('')}`);
     w.document.close();
+    setTimeout(() => w.print(), 600); // from here, not an inline script: the security policy blocks inline scripts
   }
   return (
     <>
-      <p className="muted small">Each judge gets a personal link. Print the cards and hand one to each judge. Anyone holding a card can score as that judge, so keep cards private. The internet address changes when the laptop restarts, so print the cards on the day, after starting Pitch Poll.</p>
+      <p className="muted small">Each judge gets a personal link. Print the cards and hand one to each judge. Anyone holding a card can score as that judge, so keep cards private.{' '}
+        {laptop
+          ? 'Laptop mode: the internet address changes when the laptop restarts, so cards printed now only work until then. Use the online site to print cards in advance.'
+          : 'Each card works for the whole event, so print them in advance. No names yet? Add "Judge 1", "Judge 2"… now and use Rename later: the card stays the same.'}</p>
       <div className="scroll-x"><table><tbody id="jurors">
         {data.jurors.map((j) => (
           <tr key={j.id}>
@@ -207,6 +210,10 @@ function Jurors({ data, act, bump }) {
                 if (navigator.clipboard) { await navigator.clipboard.writeText(juryUrl(j.token)).catch(() => {}); toast('Link copied'); }
                 else prompt('Copy this jury link:', juryUrl(j.token));
               }}>Copy link</button>
+              <button className="btn sm ghost" onClick={async () => {
+                const n = prompt('Judge name (their card and QR keep working):', j.name);
+                if (n && n.trim() && n.trim() !== j.name && await act('admin_save_juror', { _id: j.id, _name: n }, 'Judge renamed')) bump();
+              }}>Rename</button>
               <button className="btn sm ghost" onClick={async () => { if (confirm('Remove this judge? Their link stops working.') && await act('admin_delete_juror', { _id: j.id }, 'Judge removed')) bump(); }}>Remove</button>
             </div></td>
           </tr>

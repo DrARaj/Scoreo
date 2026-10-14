@@ -9,7 +9,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync, readdirSync, renameSync, openSync, writeSync, fsyncSync, closeSync, copyFileSync, statSync } from 'node:fs';
-import { dirname, extname, join, normalize, resolve } from 'node:path';
+import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces, homedir } from 'node:os';
 import { exec, spawn } from 'node:child_process';
@@ -324,22 +324,52 @@ function sendFile(req, res, file) {
   res.writeHead(200, headers).end(readFileSync(file));
 }
 
-const server = createServer(async (req, res) => {
+// Same-origin only (no CORS headers: the pages and the API share this address; `npm run dev:ui` proxies to it).
+// The same policy is in app/public/_headers for the online (Netlify) site.
+const SECURITY_HEADERS = {
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+    "font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; " +
+    "worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+  'X-Frame-Options': 'DENY',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer', // jury links carry the judge's code: never pass it on to another site
+};
+const MAX_BODY = 6e6; // the largest real request is a ~4.2 MB custom sound upload
+const isLocal = (addr = '') => { const a = addr.replace(/^::ffff:/, ''); return a === '127.0.0.1' || a === '::1' || a === lanIp; };
+
+// a bad request must never stop the event: anything a handler throws becomes a 400 for that request only
+const server = createServer((req, res) => handle(req, res).catch((e) => {
+  console.error('bad request:', req.method, req.url, '-', e.message);
+  if (!res.headersSent) res.writeHead(400);
+  res.end();
+}));
+async function handle(req, res) {
   const url = new URL(req.url, 'http://x');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Headers', '*');
-  if (req.method === 'OPTIONS') return res.end();
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
   const m = url.pathname.match(/^\/rest\/v1\/rpc\/(\w+)$/);
   if (m && req.method === 'POST') {
     let body = '';
-    for await (const c of req) body += c;
+    for await (const c of req) {
+      body += c;
+      if (body.length > MAX_BODY) { res.writeHead(413, { Connection: 'close' }).end(); req.destroy(); return; }
+    }
     try {
       const v = await rpc(m[1], body ? JSON.parse(body) : {});
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(v));
     } catch (e) {
-      res.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ message: e.message }));
+      // messages the database raises on purpose (P0001: "voting is closed", "wrong host password"…) go to the page;
+      // anything else (bad JSON, type errors, internals) is logged here and the phone gets a generic message
+      const mine = e.code === 'P0001';
+      if (!mine) console.error('request failed:', m[1], '-', e.message);
+      res.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ message: mine ? e.message : 'Request could not be processed' }));
     }
     return;
+  }
+  // the host password must not cross the wifi in plain http: another device opening the host panel on the wifi
+  // address is sent to the encrypted internet address when there is one (the laptop itself and the tunnel are local)
+  if (publicUrl && req.method === 'GET' && url.pathname === '/host.html' && !isLocal(req.socket.remoteAddress)) {
+    res.writeHead(302, { Location: `${publicUrl}/host.html` });
+    return res.end();
   }
   // pages opened as localhost go to the wifi address, so the projector's QR works on phones
   if (lanIp && req.method === 'GET' && /^(localhost|127\.0\.0\.1)(:|$)/.test(req.headers.host || '') && /(\/|\.html)$/.test(url.pathname)) {
@@ -354,9 +384,9 @@ const server = createServer(async (req, res) => {
       .end(`window.PP_CONFIG={SUPABASE_URL:location.origin,SUPABASE_KEY:'local'};`);
   }
   const file = normalize(join(webDir, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));
-  if (!file.startsWith(normalize(webDir)) || !existsSync(file)) return res.writeHead(404).end('not found');
+  if (!file.startsWith(normalize(webDir) + sep) || !existsSync(file) || statSync(file).isDirectory()) return res.writeHead(404).end('not found');
   sendFile(req, res, file);
-});
+}
 
 const base = `http://${lanIp || 'localhost'}:${port}/`;
 
