@@ -284,7 +284,7 @@ with sync_playwright() as p:
     for t in bots: t.join(timeout=10)
     n_arch = len(rpc('admin_list_archives', {'_pass': PASS}))
     host.click('summary:has-text("New event and archives")')
-    host.fill('input[placeholder="Type RESET"]', 'RESET'); host.get_by_text('Start new event').click(); time.sleep(3)
+    host.fill('input[placeholder="Type RESET"]', 'RESET'); host.get_by_role('button', name='Start new event').click(); time.sleep(3)
     after = rpc('admin_get', {'_pass': PASS})
     arch = rpc('admin_list_archives', {'_pass': PASS})
     check('"Start new event" archives the show and clears votes, keeps teams and judges',
