@@ -1,4 +1,4 @@
-// Audience phone: scan → Invest / Pass → "Lock kiya jaaye?" → locked. Light motion only (no WebGL).
+// Audience phone: scan → score 0–10 → "Lock kiya jaaye?" → locked. Light motion only (no WebGL).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { gsap } from 'gsap';
 import { configured, deviceId, timed, rpc, usePoll, useNow, secondsLeft, applyBrand } from '../lib/api.js';
@@ -14,11 +14,12 @@ export default function Audience() {
   const device = useMemo(deviceId, []);
   const [state, , refresh] = usePoll(() => timed('get_state', { _device: device }), 2500, 1500, configured);
   useNow(250);
-  const [pending, setPending] = useState(null);
+  const [score, setScore] = useState(null);     // where the slider is
+  const [pending, setPending] = useState(null); // the score waiting for "Lock"
   const [sending, setSending] = useState(false);
   const ev = state?.event, t = state?.team;
   useEffect(() => applyBrand(ev), [ev?.color_primary, ev?.color_accent]);
-  useEffect(() => setPending(null), [t?.id]);
+  useEffect(() => { setScore(null); setPending(null); }, [t?.id]);
 
   const left = t ? secondsLeft(t.closes_at) : 0;
   let view = 'loading';
@@ -35,7 +36,7 @@ export default function Audience() {
     if (sending || pending === null) return;
     setSending(true);
     try {
-      await rpc('cast_vote', { _team: t.id, _device: device, _invest: pending });
+      await rpc('cast_vote', { _team: t.id, _device: device, _score: pending });
       await refresh(); // the server keeps the first vote per phone; show what it recorded
     } catch (err) {
       toast(err.message.includes('closed') ? 'Voting just closed. Your vote was not counted.' : 'Could not send your vote. Check your internet and tap Lock again.', true);
@@ -64,19 +65,25 @@ export default function Audience() {
             </>}
             {view === 'vote' && <>
               <div className="row between" data-in>
-                <span className="eyebrow" style={{ margin: 0 }}>Would you invest in</span>
+                <span className="eyebrow" style={{ margin: 0 }}>Your score for</span>
                 <Ring left={left} />
               </div>
               <SplitText key={t.name} text={t.name} tag="h1" className="team-name" textAlign="left" delay={30} duration={0.6} />
               <p data-in className="muted">{t.pitch}</p>
+              <div className="meter" data-in>
+                <output htmlFor="score" className="meter-val">{score ?? '?'}<small>/10</small></output>
+                <input id="score" type="range" min="0" max="10" step="1" value={score ?? 5} onChange={(e) => setScore(+e.target.value)}
+                  aria-label={`Your score for ${t.name}, 0 to 10`} />
+                <div className="meter-ticks" aria-hidden="true">{[...Array(11).keys()].map((n) => <span key={n}>{n}</span>)}</div>
+              </div>
               <div className="vote-grid">
-                <button data-in className="btn gold vote-btn" onClick={() => setPending(true)}>💰 Invest</button>
-                <button data-in className="btn vote-btn pass" onClick={() => setPending(false)}>✋ Pass</button>
+                <button data-in className="btn gold vote-btn" disabled={score === null} onClick={() => setPending(score)}>
+                  {score === null ? 'Slide to score' : `Give ${score} out of 10`}</button>
               </div>
             </>}
             {view === 'confirm' && <>
               <div className="row between" data-in><span className="eyebrow" style={{ margin: 0 }}>{t.name}</span><Ring left={left} /></div>
-              <p data-in className="lock-q">{pending ? '💰 Invest' : '✋ Pass'}. Lock it in?</p>
+              <p data-in className="lock-q">{pending}/10. Lock it in?</p>
               <p data-in className="lock-hi">Lock kiya jaaye?</p>
               <div className="vote-grid" data-in>
                 <StarBorder as="button" onClick={lock} disabled={sending} color="#e6c083" backgroundColor="#03314f" textColor="#ffffff"
@@ -107,16 +114,16 @@ function Voted({ t }) {
     gsap.fromTo(stamp.current, { scale: 1.8, rotate: -14, autoAlpha: 0 },
       { scale: 1, rotate: -4, autoAlpha: 1, duration: reduced() ? 0.01 : 0.55, ease: 'back.out(1.6)', delay: 0.15 });
   }, []);
-  const pct = t.votes ? Math.round((t.invest / t.votes) * 100) : 0;
+  const avg = Math.round(t.avg_score * 10) / 10;
   return (
     <div className="center">
-      <p data-in className="muted">Your vote for <strong>{t.name}</strong></p>
-      <p style={{ margin: '18px 0' }}><span className="stamp" ref={stamp}>{t.my_vote ? '💰 Invest' : '✋ Pass'}</span></p>
+      <p data-in className="muted">Your score for <strong>{t.name}</strong></p>
+      <p style={{ margin: '18px 0' }}><span className="stamp" ref={stamp}>{t.my_vote}/10</span></p>
       <p data-in className="muted small">Locked. Watch the big screen for the verdict.</p>
       <div className="livebar" data-in>
-        <p className="eyebrow" style={{ marginBottom: 6 }}>Live audience split · <Live value={t.votes} /> votes</p>
-        <div className="trk"><div className="inv" style={{ width: pct + '%' }} /></div>
-        <div className="row"><span>💰 Invest <Live value={pct} />%</span><span>✋ Pass <Live value={t.votes ? 100 - pct : 0} />%</span></div>
+        <p className="eyebrow" style={{ marginBottom: 6 }}>Audience average so far, from <Live value={t.votes} /> votes</p>
+        <div className="trk"><div className="inv" style={{ width: avg * 10 + '%' }} /></div>
+        <div className="row"><span>0</span><span><Live value={avg} /> / 10</span><span>10</span></div>
       </div>
     </div>
   );

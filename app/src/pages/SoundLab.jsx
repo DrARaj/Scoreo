@@ -12,7 +12,7 @@ const MOMENTS = [
   { id: 'locked', title: 'Time up, votes locked', when: 'When the countdown hits zero.', gen: [['locked', '"Lock" stinger (generated)']] },
   { id: 'pitch', title: '"Now pitching"', when: 'When a team is put on screen.', gen: [['pitchSting', 'Brass sting (generated)']] },
   { id: 'transition', title: 'Screen change', when: 'A soft whoosh as one screen slides to the next.', gen: [['whoosh', 'Whoosh (generated)']] },
-  { id: 'drumroll', title: 'Reveal: drumroll', when: 'While the Invest/Pass bars grow.', gen: [['drumroll', 'Snare roll (generated)']] },
+  { id: 'drumroll', title: 'Reveal: drumroll', when: 'While the audience score bar grows.', gen: [['drumroll', 'Snare roll (generated)']] },
   { id: 'judge', title: "Reveal: each judge's score", when: 'As each judge card appears (the generated bell climbs in pitch per judge).', gen: [['judgeChime', 'Rising bell (generated)']] },
   { id: 'riser', title: 'Build-up before the final score', when: 'New idea: tension rises for ~1.5 s just before the final number.', gen: [['riser', 'Riser (generated)']] },
   { id: 'finalHit', title: 'Final score lands', when: 'The big moment, with the gold sparks.', gen: [['finalHit', 'Impact + cymbal + chord (generated)']] },

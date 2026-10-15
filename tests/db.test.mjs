@@ -44,33 +44,36 @@ test('wrong host password is refused', async () => {
 });
 
 test('cannot vote before voting opens', async () => {
-  await rejects(rpc('cast_vote', teamA, dev(), true), /voting is closed/);
+  await rejects(rpc('cast_vote', teamA, dev(), 5), /voting is closed/);
 });
 
-test('one vote per device, locked', async () => {
+test('one 0–10 score per device, locked', async () => {
   await rpc('admin_open_voting', P, teamA, 60);
+  await rejects(rpc('cast_vote', teamA, dev(), 11), /invalid vote/);
+  await rejects(rpc('cast_vote', teamA, dev(), -1), /invalid vote/);
   const d = dev();
-  assert.equal(await rpc('cast_vote', teamA, d, true), 'ok');
-  assert.equal(await rpc('cast_vote', teamA, d, false), 'already');
+  assert.equal(await rpc('cast_vote', teamA, d, 8), 'ok');
+  assert.equal(await rpc('cast_vote', teamA, d, 2), 'already');
   const s = await rpc('get_state', d);
-  assert.equal(s.team.my_vote, true, 'first vote kept');
+  assert.equal(s.team.my_vote, 8, 'first vote kept');
   assert.equal(s.team.open, true);
-  assert.equal(await rpc('cast_vote', teamA, dev(), true), 'ok');
-  assert.equal(await rpc('cast_vote', teamA, dev(), false), 'ok');
+  assert.equal(await rpc('cast_vote', teamA, dev(), 9), 'ok');
+  assert.equal(await rpc('cast_vote', teamA, dev(), 4), 'ok');
   const live = (await rpc('get_state', null)).team;
   assert.equal(live.votes, 3);
-  assert.equal(live.invest, 2, 'live invest count for the moving bars');
+  assert.equal(+live.avg_score, 7, 'live average for the big screen');
+  assert.deepEqual(live.dist, [0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0], 'how many gave each score');
 });
 
 test('cannot vote for a team that is not current', async () => {
-  await rejects(rpc('cast_vote', teamB, dev(), true), /voting is closed/);
+  await rejects(rpc('cast_vote', teamB, dev(), 5), /voting is closed/);
 });
 
 test('results hidden before reveal; reveal needs closed voting', async () => {
   const r = await rpc('get_results');
   const a = r.teams.find((t) => t.id === teamA);
   assert.equal(a.votes, 3);
-  assert.equal(a.invest_pct, undefined, 'no spoilers');
+  assert.equal(a.audience_pct, undefined, 'no spoilers');
   await rejects(rpc('admin_reveal', P), /close voting before revealing/);
 });
 
@@ -87,21 +90,21 @@ test('jury scores: validated, once per team', async () => {
 });
 
 test('votes cannot be edited or deleted, even by the db owner', async () => {
-  await rejects(db.query('update app.audience_votes set invest = false'), /votes are final/);
+  await rejects(db.query('update app.audience_votes set score = 0'), /votes are final/);
   await rejects(db.query('delete from app.jury_scores'), /votes are final/);
 });
 
 test('close, extend, reopen, reveal and the maths', async () => {
   await rpc('admin_close_now', P);
-  await rejects(rpc('cast_vote', teamA, dev(), true), /voting is closed/);
+  await rejects(rpc('cast_vote', teamA, dev(), 5), /voting is closed/);
   await rpc('admin_extend', P, 30);                 // reopens for 30 s
-  assert.equal(await rpc('cast_vote', teamA, dev(), true), 'ok'); // 3 invest, 1 pass
+  assert.equal(await rpc('cast_vote', teamA, dev(), 9), 'ok'); // 8, 9, 4, 9: average 7.5
   await rpc('admin_close_now', P);
   await rpc('admin_reveal', P);
   const a = (await rpc('get_results')).teams.find((t) => t.id === teamA);
-  assert.equal(a.invest, 3);
-  assert.equal(a.pass, 1);
-  assert.equal(a.invest_pct, 75);
+  assert.equal(a.votes, 4);
+  assert.equal(+a.avg_score, 7.5);
+  assert.equal(+a.audience_pct, 75);
   assert.equal(a.jury_pct, 75);                     // (100% + 50%) / 2
   assert.equal(a.final, 75);                        // 75*.7 + 75*.3
   assert.equal(a.jury.length, 2);
@@ -167,7 +170,7 @@ test('starting a new event archives the old one first, then wipes votes', async 
   await rejects(rpc('admin_list_archives', 'nope'), /wrong host password/);
   // trigger protection is back on after the reset
   await rpc('admin_open_voting', P, teamB, 60);
-  await rpc('cast_vote', teamB, dev(), true);
+  await rpc('cast_vote', teamB, dev(), 7);
   await rejects(db.query('delete from app.audience_votes'), /votes are final/);
 });
 
@@ -222,6 +225,23 @@ test('running the schema file again upgrades in place: data, password and archiv
   assert.deepEqual(after.jurors.map((j) => j.token), before.jurors.map((j) => j.token));
   assert.equal((await rpc('admin_list_archives', P)).length, archives);
   await rpc('admin_open_voting', P, teamA, 60);
-  await rpc('cast_vote', teamA, dev(), true);
+  await rpc('cast_vote', teamA, dev(), 7);
   await rejects(db.query('delete from app.audience_votes'), /votes are final/); // protection still on
+});
+
+// A database saved by the Invest/Pass version: its session is archived (nothing lost), then votes become 0–10 scores.
+test('upgrading an Invest/Pass database archives its votes first', async () => {
+  const { execSync } = await import('node:child_process');
+  const old = new PGlite();
+  await old.exec(`create role anon nologin; create role authenticated nologin;`);
+  await old.exec(execSync('git show b18eb3c:supabase/schema.sql', { cwd: new URL('..', import.meta.url) }).toString());
+  const t = (await old.query(`select public.admin_save_team('change-me', null, 'Old', '', null) as v`)).rows[0].v;
+  await old.query(`select public.admin_open_voting('change-me', $1, 60)`, [t]);
+  await old.query(`select public.cast_vote($1, gen_random_uuid(), true)`, [t]);
+  await old.exec(readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'));
+  const arch = (await old.query(`select votes, snapshot -> 'audience' -> 0 ->> 'vote' as v from app.archive`)).rows;
+  assert.deepEqual(arch, [{ votes: 1, v: 'Invest' }]);
+  await old.query(`select public.admin_open_voting('change-me', $1, 60)`, [t]);
+  assert.equal((await old.query(`select public.cast_vote($1, gen_random_uuid(), 6) as v`, [t])).rows[0].v, 'ok');
+  assert.equal((await old.query(`select subtitle from app.event`)).rows[0].subtitle, 'Shark Tank-style Innovation Challenge');
 });

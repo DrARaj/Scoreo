@@ -76,7 +76,7 @@ def phone_bot():
                                                              else 1.5 + random.random() * SECS * 0.7))
                 if time.time() >= at:
                     done.add(t['id'])
-                    r = rpc('cast_vote', {'_team': t['id'], '_device': device, '_invest': random.random() < quality.get(t['id'], .6)}, raw=True)
+                    r = rpc('cast_vote', {'_team': t['id'], '_device': device, '_score': max(0, min(10, round(random.gauss(quality.get(t['id'], .6) * 10, 2))))}, raw=True)
                     with lock:
                         if r == 'ok': ok_votes[t['id']] = ok_votes.get(t['id'], 0) + 1
                         elif isinstance(r, dict) and 'closed' in r['error']: late[t['id']] = late.get(t['id'], 0) + 1
@@ -193,9 +193,9 @@ with sync_playwright() as p:
                     pg.get_by_text('Submit scores').click()
                     expect(pg.get_by_text('You scored')).to_be_visible(timeout=8000)
                 elif kind == 'phone':
-                    choice = '💰 Invest' if random.random() < quality[tid] else '✋ Pass'
-                    expect(pg.get_by_text(choice).first).to_be_visible(timeout=10000)
-                    pg.get_by_text(choice).first.click(); pg.get_by_text('🔒 Lock my vote').click()
+                    sc = max(0, min(10, round(random.gauss(quality[tid] * 10, 2))))
+                    expect(pg.locator('#score')).to_be_visible(timeout=10000)
+                    pg.locator('#score').fill(str(sc)); pg.get_by_text(f'Give {sc} out of 10').click(); pg.get_by_text('🔒 Lock my vote').click()
                     expect(pg.locator('.stamp')).to_be_visible(timeout=8000)
                     real_ok[tid] = real_ok.get(tid, 0) + 1
                 elif kind == 'shot':
@@ -208,8 +208,8 @@ with sync_playwright() as p:
                     check('a phone that reloads after voting still shows its vote (cannot vote again)', True)
                 elif kind == 'double-vote':
                     dev = str(uuid.uuid4())
-                    r1 = rpc('cast_vote', {'_team': tid, '_device': dev, '_invest': True})
-                    r2 = rpc('cast_vote', {'_team': tid, '_device': dev, '_invest': False})
+                    r1 = rpc('cast_vote', {'_team': tid, '_device': dev, '_score': 8})
+                    r2 = rpc('cast_vote', {'_team': tid, '_device': dev, '_score': 2})
                     real_ok[tid] = real_ok.get(tid, 0) + (r1 == 'ok')
                     check('the same phone voting twice counts once', r1 == 'ok' and r2 == 'already', f'{r1}, {r2}')
                 elif kind == 'reload-projector':
@@ -226,7 +226,7 @@ with sync_playwright() as p:
                     check('"Close voting now" locks voting at once', not rpc('get_state', {})['team']['open'])
                 elif kind == 'late-joiner':
                     lj = watch(b.new_context(viewport={'width': 390, 'height': 844}, **mobile).new_page(), 'late-joiner phone'); lj.goto(qr_url)
-                    lj.get_by_text('✋ Pass').first.click(); lj.get_by_text('🔒 Lock my vote').click()
+                    lj.locator('#score').fill('3'); lj.get_by_text('Give 3 out of 10').click(); lj.get_by_text('🔒 Lock my vote').click()
                     expect(lj.locator('.stamp')).to_be_visible(timeout=8000); real_ok[tid] = real_ok.get(tid, 0) + 1
                     check('a phone that scans in the middle of a vote can still vote', True)
             except Exception as e:
@@ -236,7 +236,7 @@ with sync_playwright() as p:
         try: expect(proj.locator('.closed-stamp')).to_be_visible(timeout=8000)
         except Exception: check(f'{name}: projector shows "Locked" when time is up', False)
         if n == 6:   # a vote arriving after the timer hit zero must be refused
-            r = rpc('cast_vote', {'_team': tid, '_device': str(uuid.uuid4()), '_invest': True}, raw=True)
+            r = rpc('cast_vote', {'_team': tid, '_device': str(uuid.uuid4()), '_score': 7}, raw=True)
             check('a vote after time is up is refused', isinstance(r, dict) and 'closed' in r['error'])
         if not all(ph.locator('.stamp').is_visible() or ph.get_by_text('Voting closed').is_visible() for ph in phones):
             check(f'{name}: every phone shows its vote or "Voting closed" after time is up', False)
@@ -261,7 +261,7 @@ with sync_playwright() as p:
             check(f"{name}: projector shows each judge's score", cards == 6, f'{cards} cards')
         except Exception as e:
             issue(f'{name} / reveal check', str(e).splitlines()[0][:200])
-        results.append((name, row_data['votes'], late.get(tid, 0), row_data['jurors_scored'], r['invest_pct'], r['jury_pct'], r['final']))
+        results.append((name, row_data['votes'], late.get(tid, 0), row_data['jurors_scored'], r['audience_pct'], r['jury_pct'], r['final']))
         say(f'{name}: {row_data["votes"]} audience votes, {row_data["jurors_scored"]}/6 judges, final {r["final"]}')
         time.sleep(3)
 
@@ -303,7 +303,7 @@ p50, p95, p99 = (lat[int(len(lat) * q)] * 1000 for q in (.5, .95, .99))
 lines = ['# Full mock event: report', '',
          f'{AUDIENCE} audience phones ({REAL_PHONES} real browsers + 1 late joiner, {AUDIENCE - REAL_PHONES} simulated), '
          f'6 judges in real browsers, 10 teams, {SECS}-second timer. Run took {(time.time() - T0) / 60:.1f} min.', '',
-         '| Team | Audience votes | Refused (too late) | Judges | Invest % | Jury % | Final |', '|---|---|---|---|---|---|---|']
+         '| Team | Audience votes | Refused (too late) | Judges | Audience /100 | Jury % | Final |', '|---|---|---|---|---|---|---|']
 lines += [f'| {r[0]} | {r[1]} | {r[2]} | {r[3]}/6 | {r[4]} | {r[5]} | {r[6]} |' for r in results]
 lines += ['', f'Phone requests: {len(lat)}, p50 {p50:.0f} ms, p95 {p95:.0f} ms, p99 {p99:.0f} ms, errors {len(errors)}', '',
           f'## Checks: {sum(c[1] for c in checks)} passed, {sum(not c[1] for c in checks)} failed', '']

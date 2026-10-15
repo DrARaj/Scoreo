@@ -4,7 +4,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { gsap } from 'gsap';
 import { configured, rpc, timed, usePoll, useNow, now, secondsLeft, qrSvg, usePublicBase, applyBrand } from '../lib/api.js';
-import { Logos, Live, reduced } from '../ui.jsx';
+import { Credits, Live, reduced } from '../ui.jsx';
 import SplitText from '../bits/SplitText.jsx';
 import BlurText from '../bits/BlurText.jsx';
 import ShinyText from '../bits/ShinyText.jsx';
@@ -85,11 +85,14 @@ export default function Screen() {
       {!reduced() && gpuOk && <Suspense fallback={null}><ShaderBg mood={mood} /></Suspense>}
       <div className="scr-scrim" />
       {shown?.kind === 'idle' && <img className="s-campus" src="brand/campus.webp" alt="" />}
+      {shown?.kind === 'idle' && <div className="s-credits"><Credits names loop /></div>}
       <div className="scr-top">
-        <div className="scr-brand" style={{ visibility: shown?.kind === 'idle' ? 'hidden' : 'visible' }}>
-          <Logos /><div><strong>{ev?.title}</strong><span>{ev?.subtitle}</span></div>
-        </div>
-        {shown && shown.kind !== 'idle' && <div className="mini-qr">Scan to vote<i dangerouslySetInnerHTML={{ __html: QR }} /></div>}
+        {/* partner credits stay up on every scene: a compact plate here, the full labelled rail on the welcome screen */}
+        {shown && shown.kind !== 'idle' && <div className="scr-brand">
+          <Credits labels={false} replay={shown.key} /><div><strong>{ev?.title}</strong><span>{ev?.subtitle}</span></div>
+        </div>}
+        {/* hidden on the result and leaderboard; the same address comes back for the next pitch and vote */}
+        {shown && (shown.kind === 'pitch' || shown.kind === 'voting') && <div className="mini-qr">Scan to vote<i dangerouslySetInnerHTML={{ __html: QR }} /></div>}
       </div>
       <main className="scr-stage" ref={stage} aria-live="polite">
         {shown?.kind === 'idle' && <Idle ev={ev} url={url} QR={QR} />}
@@ -129,7 +132,6 @@ function Idle({ ev, url, QR }) {
   useLayoutEffect(() => {
     if (reduced()) return;
     const ctx = gsap.context(() => {
-      gsap.from('.s-alpha', { scale: 0.6, rotate: -12, autoAlpha: 0, duration: 1.1, ease: 'power4.out' });
       gsap.from('.s-qr', { x: 80, autoAlpha: 0, duration: 0.9, delay: 0.3, ease: 'power4.out' });
     }, ref);
     return () => ctx.revert();
@@ -137,9 +139,9 @@ function Idle({ ev, url, QR }) {
   return (
     <div className="s-idle" ref={ref}>
       <div>
-        <img className="s-alpha" src="brand/alpha.svg" alt="" />
         <SplitText text={ev.title} tag="h1" textAlign="left" splitType="words" delay={90} duration={0.9} from={{ opacity: 0, y: 60 }} />
-        <ShinyText text={ev.subtitle} className="s-sub" color="#c9965e" shineColor="#fff4dc" speed={3.2} />
+        <p className="s-sub">{ev.subtitle}</p>
+        <p className="s-conclave">ACIES 2026 · 9th Annual Conclave · IIPH Gandhinagar</p>
         <p className="s-theme">&ldquo;Advancing Health through Innovation, Equity and Resilience&rdquo;</p>
       </div>
       <div className="s-qr">
@@ -164,7 +166,8 @@ function Pitch({ t, order, total }) {
 }
 
 function Voting({ t, left, judges }) {
-  const pct = t.votes ? (t.invest / t.votes) * 100 : 0;
+  const avg = Math.round(t.avg_score * 10) / 10;
+  const most = Math.max(1, ...t.dist);
   const closed = left <= 0;
   const stampRef = useRef(null);
   const numRef = useRef(null);
@@ -177,13 +180,15 @@ function Voting({ t, left, judges }) {
   return (
     <div className="s-vote">
       <div>
-        <p className="s-eyebrow">{closed ? 'Voting closed' : 'Would you invest?'}</p>
+        <p className="s-eyebrow">{closed ? 'Voting closed' : 'Score this pitch from 0 to 10'}</p>
         <SplitText key={t.name} text={t.name} tag="h1" className="s-team" textAlign="left" delay={30} duration={0.6} />
         <div className="bars">
-          <div className="bar invest"><span>💰 Invest</span><div className="trk"><div className="fill" style={{ width: pct + '%' }} /></div>
-            <div className="val"><Live value={Math.round(pct)} />%<small><Live value={t.invest} /> {t.invest === 1 ? 'vote' : 'votes'}</small></div></div>
-          <div className="bar pass"><span>✋ Pass</span><div className="trk"><div className="fill" style={{ width: (t.votes ? 100 - pct : 0) + '%' }} /></div>
-            <div className="val"><Live value={t.votes ? 100 - Math.round(pct) : 0} />%<small><Live value={t.votes - t.invest} /> {t.votes - t.invest === 1 ? 'vote' : 'votes'}</small></div></div>
+          <div className="bar score"><span>Average</span><div className="trk"><div className="fill" style={{ width: avg * 10 + '%' }} /></div>
+            <div className="val"><Live value={avg} /><small>out of 10</small></div></div>
+        </div>
+        {/* how many phones gave each score */}
+        <div className="dist" aria-hidden="true">
+          {t.dist.map((n, i) => <div key={i}><i style={{ height: (n / most) * 100 + '%' }} /><span>{i}</span></div>)}
         </div>
         <div className="counts">
           <div><b><Live value={t.votes} /></b><span>audience votes</span></div>
@@ -233,17 +238,14 @@ function Reveal({ t, weight, sound }) {
     }, ref);
     return () => ctx.revert();
   }, []);
-  const passPct = t.votes ? Math.round((100 - t.invest_pct) * 10) / 10 : 0;
   return (
     <div ref={ref} style={{ position: 'relative' }}>
       <ClickSpark ref={spark} sparkColor={GOLD} sparkCount={22} sparkRadius={140} sparkSize={30} shape="star" duration={1100} glow={0.8}>
         <p className="s-eyebrow">The verdict</p>
         <h1 className="s-team">{t.name}</h1>
         <div className="bars">
-          <div className="bar invest"><span>💰 Invest</span><div className="trk"><div className="fill" data-w={t.invest_pct} style={{ transition: 'none' }} /></div>
-            <div className="val"><CountUp to={t.invest_pct} duration={2.2} startWhen={phase >= 1} />%<small>{t.invest} {t.invest === 1 ? 'vote' : 'votes'}</small></div></div>
-          <div className="bar pass"><span>✋ Pass</span><div className="trk"><div className="fill" data-w={passPct} style={{ transition: 'none' }} /></div>
-            <div className="val"><CountUp to={passPct} duration={2.2} startWhen={phase >= 1} />%<small>{t.pass} {t.pass === 1 ? 'vote' : 'votes'}</small></div></div>
+          <div className="bar score"><span>Audience</span><div className="trk"><div className="fill" data-w={t.audience_pct} style={{ transition: 'none' }} /></div>
+            <div className="val"><CountUp to={Math.round(t.avg_score * 10) / 10} duration={2.2} startWhen={phase >= 1} /><small>out of 10, from {t.votes} {t.votes === 1 ? 'vote' : 'votes'}</small></div></div>
         </div>
         <div className="judges">
           {t.jury.length ? t.jury.map((j) => (
@@ -252,7 +254,7 @@ function Reveal({ t, weight, sound }) {
         </div>
         <div className="verdict">
           <div><span>Jury ({weight}%)</span><b><CountUp to={t.jury_pct} duration={1.2} startWhen={phase >= 3} /></b></div>
-          <div><span>Audience ({100 - weight}%)</span><b><CountUp to={t.invest_pct} duration={1.2} startWhen={phase >= 3} /></b></div>
+          <div><span>Audience ({100 - weight}%)</span><b><CountUp to={t.audience_pct} duration={1.2} startWhen={phase >= 3} /></b></div>
           <div className="final"><span>Final score</span>
             <b><ShinyText color="#e6c083" shineColor="#ffffff" speed={2.4}><CountUp to={t.final} duration={reduced() ? 0.01 : VERDICT_IN + LAND_AFTER} startWhen={phase >= 3} /></ShinyText></b></div>
         </div>
@@ -273,14 +275,17 @@ function Board({ teams }) {
     return () => ctx.revert();
   }, [ranked.map((x) => x.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div ref={ref}>
-      <p className="s-eyebrow">{leftCount ? `Standings so far (${leftCount} still to pitch)` : 'Final standings'}</p>
+    <div ref={ref} className="s-board" style={{ '--rows': Math.max(ranked.length, 6) }}>
+      <div className="board-title">
+        <h1>Leaderboard</h1>
+        <p>{leftCount ? `Standings so far, ${leftCount} ${leftCount === 1 ? 'team' : 'teams'} still to pitch` : 'Final standings'}</p>
+      </div>
       <ol className="board">
-        <li className="head"><span /><span>Team</span><span className="n">Jury</span><span className="n">Audience</span><span className="n">Final</span></li>
+        <li className="head"><span>Rank</span><span>Team</span><span className="n">Jury</span><span className="n">Audience</span><span className="n">Final score</span></li>
         {ranked.map((x, i) => (
           <li key={x.id} className={i === 0 ? 'first' : ''}>
             <span className="rank">{i + 1}</span><span className="name">{x.name}</span>
-            <span className="n">{fmt(x.jury_pct)}</span><span className="n">{fmt(x.invest_pct)}%</span>
+            <span className="n">{fmt(x.jury_pct)}</span><span className="n">{fmt(x.audience_pct)}</span>
             <span className="n fin">{fmt(x.final)}</span>
           </li>
         ))}

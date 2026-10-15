@@ -36,7 +36,7 @@ export default function Results() {
 
   async function dlAudience() {
     const b = await rpc('get_ballots');
-    csv('audience-ballots.csv', [['team', 'phone code', 'vote', 'time'], ...b.audience.map((v) => [v.team, v.device, v.vote, v.at])]);
+    csv('audience-ballots.csv', [['team', 'phone code', 'score /10', 'time'], ...b.audience.map((v) => [v.team, v.device, v.score, v.at])]);
   }
   async function dlJury() {
     const b = await rpc('get_ballots');
@@ -50,14 +50,14 @@ export default function Results() {
       <main className="wrap wide" ref={ref} style={{ paddingBottom: 40 }}>
         <section className="card">
           <SplitText text="Standings" tag="h1" textAlign="left" delay={50} duration={0.7} />
-          <p className="muted">Final score = jury % × {w}% + audience Invest % × {100 - w}%. A tie goes to the higher jury score.</p>
+          <p className="muted">Final score = jury % × {w}% + audience average score (0–10, ×10) × {100 - w}%. A tie goes to the higher jury score.</p>
           <div className="scroll-x"><table>
-            <thead><tr><th>#</th><th>Team</th><th className="num">Invest</th><th className="num">Pass</th><th className="num">Audience %</th><th className="num">Jury %</th><th className="num">Final</th></tr></thead>
+            <thead><tr><th>#</th><th>Team</th><th className="num">Votes</th><th className="num">Average /10</th><th className="num">Audience /100</th><th className="num">Jury %</th><th className="num">Final</th></tr></thead>
             <tbody className="standings">
               {ranked.map((t, i) => (
                 <tr key={t.id}><td>{i + 1}</td><td><strong>{t.name}</strong></td>
-                  <td className="num"><Live value={t.invest} /></td><td className="num"><Live value={t.pass} /></td>
-                  <td className="num">{t.invest_pct}</td><td className="num">{t.jury_pct}</td><td className="num"><strong>{t.final}</strong></td></tr>
+                  <td className="num"><Live value={t.votes} /></td><td className="num">{t.avg_score}</td>
+                  <td className="num">{t.audience_pct}</td><td className="num">{t.jury_pct}</td><td className="num"><strong>{t.final}</strong></td></tr>
               ))}
               {rest.map((t) => (
                 <tr key={t.id} className="muted"><td /><td>{t.name}</td><td colSpan="5" className="num">{t.opened ? `${t.votes} votes so far, not revealed` : 'Not started'}</td></tr>
@@ -87,8 +87,8 @@ export default function Results() {
           <div className="row">
             <button className="btn" onClick={dlAudience}>Audience ballots (CSV)</button>
             <button className="btn" onClick={dlJury}>Jury scores (CSV)</button>
-            <button className="btn ghost" onClick={() => csv('standings.csv', [['rank', 'team', 'invest', 'pass', 'audience %', 'jury %', 'final'],
-              ...ranked.map((t, i) => [i + 1, t.name, t.invest, t.pass, t.invest_pct, t.jury_pct, t.final])])}>Standings (CSV)</button>
+            <button className="btn ghost" onClick={() => csv('standings.csv', [['rank', 'team', 'audience votes', 'average score /10', 'audience /100', 'jury %', 'final'],
+              ...ranked.map((t, i) => [i + 1, t.name, t.votes, t.avg_score, t.audience_pct, t.jury_pct, t.final])])}>Standings (CSV)</button>
           </div>
         </section>
 

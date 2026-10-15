@@ -77,9 +77,9 @@ function writeExport(folder, snap) {
   mkdirSync(folder, { recursive: true });
   const crit = (snap.event.criteria || []).map((c) => c.name);
   writeFileSync(join(folder, 'snapshot.json'), JSON.stringify(snap, null, 2));
-  writeFileSync(join(folder, 'standings.csv'), csv([['rank', 'team', 'revealed', 'invest', 'pass', 'audience %', 'jury %', 'judges scored', 'final'],
-    ...snap.standings.map((t, i) => [i + 1, t.team, t.revealed ? 'yes' : 'no', t.invest, t.pass, t.invest_pct, t.jury_pct, t.jurors_scored, t.final])]));
-  writeFileSync(join(folder, 'audience-votes.csv'), csv([['team', 'phone code', 'vote', 'time'], ...snap.audience.map((v) => [v.team, v.device, v.vote, v.at])]));
+  writeFileSync(join(folder, 'standings.csv'), csv([['rank', 'team', 'revealed', 'audience votes', 'average score /10', 'audience /100', 'jury %', 'judges scored', 'final'],
+    ...snap.standings.map((t, i) => [i + 1, t.team, t.revealed ? 'yes' : 'no', t.votes, t.avg_score, t.audience_pct, t.jury_pct, t.jurors_scored, t.final])]));
+  writeFileSync(join(folder, 'audience-votes.csv'), csv([['team', 'phone code', 'score /10', 'time'], ...snap.audience.map((v) => [v.team, v.device, v.score, v.at])]));
   writeFileSync(join(folder, 'jury-scores.csv'), csv([['team', 'judge', ...crit, 'total', 'max', 'time'],
     ...snap.jury.map((j) => [j.team, j.juror, ...crit.map((n) => (j.scores.find((s) => s.name === n) || {}).score), j.total, j.max_total, j.at])]));
   writeFileSync(join(folder, 'host-log.csv'), csv([['time', 'action', 'detail'], ...snap.log.map((l) => [l.at, l.action, l.detail])]));
@@ -109,7 +109,7 @@ function rpc(fn, a) {
     await db.exec('set role anon');
     try { v = (await db.query(sql, vals)).rows[0].v; } finally { await db.exec('reset role'); if (!READS.has(fn)) changed(); }
     // votes and jury scores are journalled to disk before the phone is told "recorded" (see "vote journal")
-    if (fn === 'cast_vote' && v === 'ok') journal({ k: 'vote', team: a._team, device: a._device, invest: a._invest });
+    if (fn === 'cast_vote' && v === 'ok') journal({ k: 'vote', team: a._team, device: a._device, score: a._score });
     if (fn === 'jury_submit' && v === 'ok') {
       const r = (await db.query(`select s.team_id, s.juror_id, s.scores, s.total, s.max_total, s.created_at from app.jury_scores s
         join app.jurors j on j.id = s.juror_id where j.token = $1 and s.team_id = $2`, [a._token, a._team])).rows[0];
@@ -147,8 +147,8 @@ async function replayJournal(sinceTs) {
     let e; try { e = JSON.parse(line); } catch { continue; } // a half-written last line is simply ignored
     if (!e || e.ts < sinceTs) continue; // same millisecond as the snapshot: re-apply (harmless if already there)
     try {
-      if (e.k === 'vote') n += (await db.query(`insert into app.audience_votes (team_id, device_id, invest, created_at)
-        values ($1, $2, $3, $4) on conflict do nothing`, [e.team, e.device, e.invest, e.at])).affectedRows || 0;
+      if (e.k === 'vote') n += (await db.query(`insert into app.audience_votes (team_id, device_id, score, created_at)
+        values ($1, $2, $3, $4) on conflict do nothing`, [e.team, e.device, e.score, e.at])).affectedRows || 0;
       if (e.k === 'jury') n += (await db.query(`insert into app.jury_scores (team_id, juror_id, scores, total, max_total, created_at)
         values ($1, $2, $3, $4, $5, $6) on conflict do nothing`, [e.team_id, e.juror_id, JSON.stringify(e.scores), e.total, e.max_total, e.created_at])).affectedRows || 0;
     } catch { /* e.g. its team was created after the snapshot and is gone: skip */ }
@@ -344,7 +344,7 @@ async function tunnelTick() {
 
 // pages and scripts go out compressed, and the build's fingerprinted files are cached by the phone and by Cloudflare,
 // so 400 phones loading the page don't saturate the laptop's upload
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
 const packed = new Map();
 function sendFile(req, res, file) {
   const type = types[extname(file)] || 'application/octet-stream';

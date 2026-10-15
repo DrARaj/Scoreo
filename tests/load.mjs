@@ -36,7 +36,7 @@ async function phone(i) {
     try {
       const s = await rpc('get_state', { _device: device });
       if (!mine && s.team && s.team.open && Date.now() >= voteAt) {
-        const r = await rpc('cast_vote', { _team: s.team.id, _device: device, _invest: i % 3 !== 0 });
+        const r = await rpc('cast_vote', { _team: s.team.id, _device: device, _score: i % 11 });
         mine = true; if (r === 'ok') voted++;
       }
     } catch (e) { /* counted in errors */ }

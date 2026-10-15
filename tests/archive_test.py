@@ -40,7 +40,7 @@ def sessions(): return sorted(d for d in os.listdir(ARCH)) if os.path.isdir(ARCH
 
 def vote_round(team, n):
     rpc('admin_open_voting', _pass=P, _team=team, _seconds=120)
-    for i in range(n): rpc('cast_vote', _team=team, _device=str(uuid.uuid4()), _invest=i % 3 != 0)
+    for i in range(n): rpc('cast_vote', _team=team, _device=str(uuid.uuid4()), _score=i % 11)
 
 s = None
 try:
@@ -99,7 +99,7 @@ try:
     def burst():
         while not stop_burst.is_set():
             try:
-                if rpc('cast_vote', _team=b, _device=str(uuid.uuid4()), _invest=True) == 'ok':
+                if rpc('cast_vote', _team=b, _device=str(uuid.uuid4()), _score=8) == 'ok':
                     with lock: acked.append(1)   # the server told this phone "your vote is recorded"
             except Exception: pass
     workers = [threading.Thread(target=burst, daemon=True) for _ in range(8)]
@@ -109,7 +109,7 @@ try:
     s = start('resume')
     after = total_votes()
     ok(after >= len(acked), f'killed mid-burst: reopens cleanly and keeps every vote a phone was told was recorded ({after} kept, {len(acked)} confirmed)')
-    rpc('cast_vote', _team=b, _device=str(uuid.uuid4()), _invest=False)
+    rpc('cast_vote', _team=b, _device=str(uuid.uuid4()), _score=3)
     ok(total_votes() == after + 1, 'and voting carries on normally after the crash')
 
     # 6. nothing was ever deleted

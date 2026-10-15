@@ -47,11 +47,51 @@ export function Footer() {
   );
 }
 
-export function Logos() {
+// Who is behind the challenge, grouped by role as the organisers credit it.
+// Each logo's height is set from its shape (∝ 1/√aspect) so all carry similar visual weight, whatever their proportions;
+// the last number scales that: PHG-TBI, the host, gets about twice the area of the others, ACIES (the platform) a little less.
+// sghi.svg is redrawn from the competition poster (no original file was available).
+const CREDITS = [
+  { role: 'Organised by', cls: 'org', logos: [
+    ['brand/phgtbi.png', 'PHG-TBI, IIPH Gandhinagar', 2.45, 1.45],
+    ['brand/iiph.png', 'Indian Institute of Public Health Gandhinagar', 1.71, 1],
+    ['brand/sghi.svg', 'Strategic Global Health Initiatives', 1.25, 1],
+  ] },
+  { role: 'Knowledge partner', logos: [['brand/nsphi.png', 'Network of Schools of Public Health in India', 1.89, 1]] },
+  { role: 'Part of', name: 'ACIES 2026', logos: [['brand/alpha.svg', 'ACIES 2026', 1.33, 0.85]] },
+];
+
+// Gold-rimmed shell holding a paper plate. Arrives once (plate rises, logos settle one by one, a gold glint sweeps across);
+// the glint sweeps again whenever `replay` changes, or slowly forever with `loop`. `names` writes ACIES 2026 under its mark.
+export function Credits({ labels = true, names, replay, loop }) {
+  const ref = useRef(null);
+  const arrived = useRef(false);
+  useGSAP(() => {
+    if (reduced()) return;
+    const sweep = { xPercent: 420, duration: 1.6, ease: 'power2.inOut', ...(loop && { repeat: -1, repeatDelay: 9 }) };
+    if (arrived.current) { gsap.fromTo('.sheen', { xPercent: 0, skewX: -18 }, { ...sweep, delay: 0.5 }); return; }
+    arrived.current = true;
+    gsap.timeline()
+      .from(ref.current, { y: 18, scale: 0.97, autoAlpha: 0, duration: 1, ease: 'expo.out' })
+      .from('img, figcaption, .cr-name', { y: 16, autoAlpha: 0, duration: 0.9, stagger: 0.07, ease: 'expo.out' }, '-=0.7')
+      .fromTo('.sheen', { xPercent: 0, skewX: -18 }, sweep, '-=0.5');
+  }, { scope: ref, dependencies: [replay] });
   return (
-    <div className="logos">
-      <img src="brand/alpha.svg" alt="ACIES" />
-      <img src="brand/iiph.png" alt="Indian Institute of Public Health Gandhinagar" />
+    <div ref={ref} className="credits">
+      <div className="credits-core">
+        {CREDITS.map((g) => (
+          <figure key={g.role} className={`cr-group ${g.cls ?? ''}`}>
+            {labels && <figcaption>{g.role}</figcaption>}
+            <div className="cr-logos">
+              {g.logos.map(([src, alt, aspect, weight]) => (
+                <img key={src} src={src} alt={alt} style={{ height: (weight / Math.sqrt(aspect)).toFixed(3) + 'em' }} />
+              ))}
+            </div>
+            {names && g.name && <span className="cr-name" aria-hidden="true">{g.name}</span>}
+          </figure>
+        ))}
+        <i className="sheen" aria-hidden="true" />
+      </div>
     </div>
   );
 }
@@ -59,12 +99,12 @@ export function Logos() {
 export function Masthead({ title, sub, wide }) {
   const ref = useRef(null);
   useGSAP(() => {
-    gsap.from('.logos, strong, span', { y: 14, autoAlpha: 0, duration: .6, stagger: .08, ease: 'power3.out' });
+    gsap.from('.mast-title > *', { y: 14, autoAlpha: 0, duration: .6, stagger: .08, delay: .3, ease: 'power3.out' });
   }, { scope: ref });
   return (
     <header className="mast" ref={ref}>
       <div className={`wrap ${wide ? 'wide' : ''}`}>
-        <div className="mast-row"><Logos /><div><strong>{title}</strong><span>{sub}</span></div></div>
+        <div className="mast-row"><Credits /><div className="mast-title"><strong>{title}</strong><span>{sub}</span></div></div>
       </div>
       <Waves />
     </header>

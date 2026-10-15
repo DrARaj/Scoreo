@@ -15,7 +15,7 @@ revoke all on schema app from public;
 create table if not exists app.event (
   id            int primary key default 1 check (id = 1),
   title         text not null default 'Public Health Innovation Challenge',
-  subtitle      text not null default 'ACIES 2026 · 9th Annual Conclave · IIPH Gandhinagar',
+  subtitle      text not null default 'Shark Tank-style Innovation Challenge',
   logo_url      text,
   color_primary text not null default '#03314f',
   color_accent  text not null default '#c9965e',
@@ -49,7 +49,7 @@ create table if not exists app.jurors (
 create table if not exists app.audience_votes (
   team_id    int  not null references app.teams(id) on delete restrict,
   device_id  uuid not null,
-  invest     boolean not null,
+  score      smallint not null check (score between 0 and 10),
   created_at timestamptz not null default now(),
   primary key (team_id, device_id)
 );
@@ -104,6 +104,23 @@ on conflict (id) do nothing;  -- re-running this file never resets the password
 
 -- upgrades for databases created by an older version of this file
 alter table app.event add column if not exists sound jsonb not null default '{"enabled": true, "volume": 0.8, "picks": {}}';
+update app.event set subtitle = 'Shark Tank-style Innovation Challenge'
+ where subtitle = 'ACIES 2026 · 9th Annual Conclave · IIPH Gandhinagar';
+-- 2026-10-16: the audience vote changed from Invest/Pass to a 0–10 score. A session holding Invest/Pass votes is
+-- archived first (by the older functions, which still understand them), then the column is replaced.
+do $$ begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'app' and table_name = 'audience_votes' and column_name = 'invest') then
+    if exists (select 1 from app.audience_votes) or exists (select 1 from app.jury_scores)
+       or exists (select 1 from app.teams where opened_at is not null) then
+      perform app.new_session('Saved before the audience vote changed to a 0–10 score');
+    end if;
+    alter table app.audience_votes drop column invest;
+    alter table app.audience_votes add column score smallint not null check (score between 0 and 10);
+  end if;
+end $$;
+drop function if exists app.team_stats();
+drop function if exists public.cast_vote(int, uuid, boolean);
 
 -- ---------- votes are append-only --------------------------------------
 -- Nobody (not even the host functions) can edit or delete a vote.
@@ -157,28 +174,26 @@ $$;
 
 -- Per-team numbers. Public output only exposes these for revealed teams.
 create or replace function app.team_stats() returns table (
-  team_id int, invest int, pass int, invest_pct numeric,
+  team_id int, votes int, avg_score numeric, audience_pct numeric,
   jury_pct numeric, jurors_scored int, final numeric
 )
 language sql stable security definer set search_path = app, pg_temp as $$
+  -- audience_pct = average 0–10 score × 10, so it sits on the same 0–100 scale as the jury
   with a as (
-    select team_id,
-           count(*) filter (where invest)::int     as invest,
-           count(*) filter (where not invest)::int as pass
+    select team_id, count(*)::int as n, avg(score) * 10 as pct
     from audience_votes group by team_id
   ), j as (
     select team_id, avg(total / max_total * 100) as jury_pct, count(*)::int as n
     from jury_scores group by team_id
   ), w as (select jury_weight from event)
   select t.id,
-         coalesce(a.invest, 0), coalesce(a.pass, 0),
-         round(case when coalesce(a.invest + a.pass, 0) = 0 then 0
-                    else a.invest * 100.0 / (a.invest + a.pass) end, 1),
+         coalesce(a.n, 0),
+         round(coalesce(a.pct, 0) / 10, 2),
+         round(coalesce(a.pct, 0), 1),
          round(coalesce(j.jury_pct, 0), 1),
          coalesce(j.n, 0),
          round(coalesce(j.jury_pct, 0) * w.jury_weight / 100.0
-               + (case when coalesce(a.invest + a.pass, 0) = 0 then 0
-                       else a.invest * 100.0 / (a.invest + a.pass) end) * (100 - w.jury_weight) / 100.0, 2)
+               + coalesce(a.pct, 0) * (100 - w.jury_weight) / 100.0, 2)
   from teams t cross join w
   left join a on a.team_id = t.id
   left join j on j.team_id = t.id;
@@ -191,11 +206,11 @@ language sql stable security definer set search_path = app, pg_temp as $$
     'taken_at', now(),
     'event', (select jsonb_build_object('title', title, 'subtitle', subtitle, 'jury_weight', jury_weight, 'criteria', criteria) from event),
     'standings', coalesce((select jsonb_agg(jsonb_build_object('team', t.name, 'revealed', t.revealed,
-        'invest', s.invest, 'pass', s.pass, 'invest_pct', s.invest_pct, 'jury_pct', s.jury_pct,
+        'votes', s.votes, 'avg_score', s.avg_score, 'audience_pct', s.audience_pct, 'jury_pct', s.jury_pct,
         'jurors_scored', s.jurors_scored, 'final', s.final) order by s.final desc, s.jury_pct desc)
       from teams t join team_stats() s on s.team_id = t.id), '[]'),
     'audience', coalesce((select jsonb_agg(jsonb_build_object('team', t.name, 'device', left(md5(v.device_id::text), 10),
-        'vote', case when v.invest then 'Invest' else 'Pass' end, 'at', v.created_at) order by v.created_at)
+        'score', v.score, 'at', v.created_at) order by v.created_at)
       from audience_votes v join teams t on t.id = v.team_id), '[]'),
     'jury', coalesce((select jsonb_agg(jsonb_build_object('team', t.name, 'juror', j.name, 'scores', s.scores,
         'total', s.total, 'max_total', s.max_total, 'at', s.created_at) order by s.created_at)
@@ -248,26 +263,28 @@ language sql stable security definer set search_path = app, pg_temp as $$
       'opened_at', t.opened_at, 'closes_at', t.closes_at, 'revealed', t.revealed,
       'open', t.opened_at is not null and now() < t.closes_at,
       'votes', (select count(*) from audience_votes v where v.team_id = t.id),
-      -- live split for the moving bars on the big screen (deliberately public while voting)
-      'invest', (select count(*) from audience_votes v where v.team_id = t.id and v.invest),
+      -- live average and how many gave each score 0–10, for the big screen (deliberately public while voting)
+      'avg_score', (select round(coalesce(avg(score), 0), 2) from audience_votes v where v.team_id = t.id),
+      'dist', (select jsonb_agg((select count(*) from audience_votes v where v.team_id = t.id and v.score = n) order by n)
+               from generate_series(0, 10) n),
       'jury_done', (select count(*) from jury_scores s where s.team_id = t.id),
-      'my_vote', (select v.invest from audience_votes v
+      'my_vote', (select v.score from audience_votes v
                   where v.team_id = t.id and v.device_id = _device)) end)
   from event e left join teams t on t.id = e.current_team;
 $$;
 
 -- One vote per device per team; only while that team's voting is open.
-create or replace function public.cast_vote(_team int, _device uuid, _invest boolean) returns text
+create or replace function public.cast_vote(_team int, _device uuid, _score int) returns text
 language plpgsql security definer set search_path = app, pg_temp as $$
 declare t teams;
 begin
-  if _device is null or _invest is null then raise exception 'invalid vote'; end if;
+  if _device is null or _score is null or _score not between 0 and 10 then raise exception 'invalid vote'; end if;
   select * into t from teams where id = _team;
   if t.id is null or t.id is distinct from (select current_team from event)
      or t.opened_at is null or now() >= t.closes_at then
     raise exception 'voting is closed';
   end if;
-  insert into audience_votes (team_id, device_id, invest) values (_team, _device, _invest)
+  insert into audience_votes (team_id, device_id, score) values (_team, _device, _score)
     on conflict do nothing;
   return case when found then 'ok' else 'already' end;
 end $$;
@@ -346,9 +363,9 @@ language sql stable security definer set search_path = app, pg_temp as $$
     'teams', coalesce((select jsonb_agg(
         jsonb_build_object('id', t.id, 'name', t.name, 'pitch', t.pitch, 'position', t.position,
           'revealed', t.revealed, 'opened', t.opened_at is not null,
-          'votes', s.invest + s.pass, 'jurors_scored', s.jurors_scored)
+          'votes', s.votes, 'jurors_scored', s.jurors_scored)
         || case when t.revealed then jsonb_build_object(
-             'invest', s.invest, 'pass', s.pass, 'invest_pct', s.invest_pct,
+             'avg_score', s.avg_score, 'audience_pct', s.audience_pct,
              'jury_pct', s.jury_pct, 'final', s.final,
              'jury', coalesce((select jsonb_agg(jsonb_build_object(
                         'juror', ju.name, 'total', js.total, 'max_total', js.max_total,
@@ -368,7 +385,7 @@ language sql stable security definer set search_path = app, pg_temp as $$
   select jsonb_build_object(
     'audience', coalesce((select jsonb_agg(jsonb_build_object(
         'team', t.name, 'device', left(md5(v.device_id::text), 10),
-        'vote', case when v.invest then 'Invest' else 'Pass' end, 'at', v.created_at)
+        'score', v.score, 'at', v.created_at)
         order by t.position, t.id, v.created_at)
       from audience_votes v join teams t on t.id = v.team_id where t.revealed), '[]'),
     'jury', coalesce((select jsonb_agg(jsonb_build_object(
@@ -391,7 +408,7 @@ begin
     'team_rows', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name,
                  'pitch', t.pitch, 'position', t.position, 'opened_at', t.opened_at,
                  'closes_at', t.closes_at, 'revealed', t.revealed,
-                 'votes', s.invest + s.pass, 'jurors_scored', s.jurors_scored)
+                 'votes', s.votes, 'jurors_scored', s.jurors_scored)
                  order by t.position, t.id)
                  from teams t join team_stats() s on s.team_id = t.id), '[]'));
 end $$;
@@ -584,7 +601,7 @@ begin
   if not t.revealed then
     update teams set revealed = true where id = t.id;
     perform log('revealed', t.name || ' · ' ||
-      (select invest || ' invest / ' || pass || ' pass · jury ' || jury_pct || '% (' || jurors_scored ||
+      (select votes || ' votes, average ' || avg_score || '/10 · jury ' || jury_pct || '% (' || jurors_scored ||
               ' judges) · final ' || final from team_stats() where team_id = t.id));
   end if;
   update event set screen = 'reveal';
@@ -656,7 +673,7 @@ $$;
 -- ---------- permissions ----------------------------------------------
 revoke all on all functions in schema public from public;
 grant execute on function
-  public.get_state(uuid), public.cast_vote(int, uuid, boolean),
+  public.get_state(uuid), public.cast_vote(int, uuid, int),
   public.jury_get(text), public.jury_submit(text, int, jsonb),
   public.get_results(), public.get_ballots(),
   public.admin_get(text), public.admin_set_event(text, text, text, text, text, text, int, jsonb),

@@ -44,7 +44,7 @@ def phone_bot():
             if t and t['open'] and t['id'] not in voted:
                 at = vote_at.setdefault(t['id'], time.time() + 1.5 + random.random() * SECS * 0.7)
                 if time.time() >= at:
-                    rpc('cast_vote', {'_team': t['id'], '_device': device, '_invest': random.random() < quality.get(t['id'], .6)})
+                    rpc('cast_vote', {'_team': t['id'], '_device': device, '_score': max(0, min(10, round(random.gauss(quality.get(t['id'], .6) * 10, 2))))})
                     voted.add(t['id'])
                     with lock: stats['votes'] += 1
         except Exception:
@@ -115,9 +115,9 @@ with sync_playwright() as p:
                 pg.get_by_text('Submit scores').click()
                 expect(pg.get_by_text('You scored')).to_be_visible(timeout=8000)
             elif kind == 'phone':
-                choice = '💰 Invest' if random.random() < quality[team_ids[name]] else '✋ Pass'
-                expect(pg.get_by_text(choice)).to_be_visible(timeout=10000)
-                pg.get_by_text(choice).click(); pg.get_by_text('🔒 Lock my vote').click()
+                sc = max(0, min(10, round(random.gauss(quality[team_ids[name]] * 10, 2))))
+                expect(pg.locator('#score')).to_be_visible(timeout=10000)
+                pg.locator('#score').fill(str(sc)); pg.get_by_text(f'Give {sc} out of 10').click(); pg.get_by_text('🔒 Lock my vote').click()
                 expect(pg.locator('.stamp')).to_be_visible(timeout=8000)
             else:
                 proj.screenshot(path=f'{OUT}/{n}a-{name}-live-voting.png')
@@ -128,7 +128,7 @@ with sync_playwright() as p:
         proj.screenshot(path=f'{OUT}/{n}b-{name}-reveal.png')
         row_data = next(t for t in rpc('admin_get', {'_pass': PASS})['team_rows'] if t['name'] == name)
         r = next(t for t in rpc('get_results', {})['teams'] if t['name'] == name)
-        results.append((name, row_data['votes'], row_data['jurors_scored'], r['invest_pct'], r['jury_pct'], r['final']))
+        results.append((name, row_data['votes'], row_data['jurors_scored'], r['audience_pct'], r['jury_pct'], r['final']))
         say(f'{name}: {row_data["votes"]} audience votes, {row_data["jurors_scored"]}/6 judges, final {r["final"]}')
         time.sleep(4)
 
@@ -144,7 +144,7 @@ with sync_playwright() as p:
 
 lat = sorted(stats['lat'])
 print('\n=== DEMO RESULT ===')
-print(f'{"team":<10} {"audience":>8} {"judges":>6} {"invest%":>8} {"jury%":>6} {"final":>6}')
+print(f'{"team":<10} {"audience":>8} {"judges":>6} {"aud/100":>8} {"jury%":>6} {"final":>6}')
 for row in results: print(f'{row[0]:<10} {row[1]:>8} {row[2]:>6} {row[3]:>8} {row[4]:>6} {row[5]:>6}')
 print(f'simulated-phone requests: {len(lat)}, errors: {stats["errors"]}, '
       f'p50 {lat[len(lat)//2]*1000:.0f} ms, p95 {lat[int(len(lat)*.95)]*1000:.0f} ms')

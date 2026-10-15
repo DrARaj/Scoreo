@@ -1,14 +1,14 @@
 # Pitch Poll
 
 Live jury + audience voting for the **Public Health Innovation Challenge (Shark Tank style)**.
-Audience scans one QR code and votes **Invest / Pass** after each pitch; 6 judges score on their own
+Audience scans one QR code and scores each pitch **0 to 10** on a slider; 6 judges score on their own
 personal links; the big screen does a countdown and a reveal; everything is publicly auditable.
 
 Design and decisions: [docs/design.md](docs/design.md).
 
 | Page | Who | What |
 |---|---|---|
-| `index.html` | Audience (QR on the big screen) | Invest / Pass, one locked vote per phone per team |
+| `index.html` | Audience (QR on the big screen) | Score 0–10, one locked vote per phone per team |
 | `jury.html?k=…` | Each judge (printed QR card) | Score each team on the criteria |
 | `screen.html` | Projector | Welcome + QR, now pitching, countdown, reveal, leaderboard |
 | `host.html` | Organiser (laptop or phone) | Run the show, teams, judges, branding, criteria |
@@ -79,7 +79,7 @@ Follows the ACIES 2026 brochure: navy `#03314f` / petrol `#0a5a85` / champagne g
 Gloock + Alegreya type, and the brochure's navy-and-gold wave swoosh.
 
 - **Projector:** live WebGL waves ([ShaderGradient](https://github.com/ruucm/shadergradient) on react-three-fiber) that react
-  to the show (calm → voting → urgent last 10 s → reveal). GSAP scene transitions, live moving Invest/Pass bars,
+  to the show (calm → voting → urgent last 10 s → reveal). GSAP scene transitions, a live audience average and 0–10 score histogram,
   KBC-style staged reveal (bars → each judge → pause → final score with a gold spark burst). If the laptop can't
   keep 30 fps it automatically falls back to a static gradient.
 - **Phones (audience, jury):** no WebGL, so they stay fast: GSAP + [react-bits](https://github.com/DavidHDev/react-bits)

@@ -43,7 +43,7 @@ with sync_playwright() as p:
     ok('pitch' in names() and 'transition' in names(), '"Now pitching" plays the sting and the screen-change whoosh')
 
     rpc('admin_open_voting', _pass=P, _team=team, _seconds=14); time.sleep(3)
-    for i in range(30): rpc('cast_vote', _team=team, _device=str(uuid.uuid4()), _invest=i % 3 != 0)
+    for i in range(30): rpc('cast_vote', _team=team, _device=str(uuid.uuid4()), _score=i % 11)
     for k in tokens: rpc('jury_submit', _token=k, _team=team, _scores=[7, 6, 8, 7])
     time.sleep(14)
     n = names()

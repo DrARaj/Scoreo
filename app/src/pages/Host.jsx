@@ -255,7 +255,7 @@ function EventForm({ ev, act, bump }) {
         </div>
         <div><label htmlFor="e-w">Jury weight in final score (%)</label><input id="e-w" type="number" min="0" max="100" required value={f.w} onChange={set('w')} /></div>
       </div>
-      <p className="muted small">Final = jury score × {+f.w || 0}% + audience Invest % × {100 - (+f.w || 0)}%</p>
+      <p className="muted small">Final = jury score × {+f.w || 0}% + audience average score (0–10, ×10) × {100 - (+f.w || 0)}%</p>
       <label htmlFor="e-crit">Jury criteria, one per line as <em>Name | max marks</em></label>
       <textarea id="e-crit" rows="6" required value={f.crit} onChange={set('crit')} />
       <p className="muted small">Changing criteria after judges have scored is allowed but recorded in the public log.</p>
@@ -281,9 +281,10 @@ function Archives({ pass, version }) {
     const day = new Date(a.at).toLocaleString('sv-SE').slice(0, 16).replace(/[: ]/g, '-');
     const crit = (s.event.criteria || []).map((c) => c.name);
     const name = `archive-${a.id}-${day}-${kind}.csv`;
-    if (kind === 'standings') csvDownload(name, [['rank', 'team', 'revealed', 'invest', 'pass', 'audience %', 'jury %', 'judges', 'final'],
-      ...s.standings.map((t, i) => [i + 1, t.team, t.revealed ? 'yes' : 'no', t.invest, t.pass, t.invest_pct, t.jury_pct, t.jurors_scored, t.final])]);
-    if (kind === 'audience-votes') csvDownload(name, [['team', 'phone code', 'vote', 'time'], ...s.audience.map((v) => [v.team, v.device, v.vote, v.at])]);
+    // archives from before 2026-10-16 hold Invest/Pass votes (invest, pass, invest_pct, vote) instead of 0–10 scores
+    if (kind === 'standings') csvDownload(name, [['rank', 'team', 'revealed', 'audience votes', 'average score /10', 'audience /100', 'jury %', 'judges', 'final'],
+      ...s.standings.map((t, i) => [i + 1, t.team, t.revealed ? 'yes' : 'no', t.votes ?? t.invest + t.pass, t.avg_score, t.audience_pct ?? t.invest_pct, t.jury_pct, t.jurors_scored, t.final])]);
+    if (kind === 'audience-votes') csvDownload(name, [['team', 'phone code', 'vote', 'time'], ...s.audience.map((v) => [v.team, v.device, v.score ?? v.vote, v.at])]);
     if (kind === 'jury-scores') csvDownload(name, [['team', 'judge', ...crit, 'total', 'max', 'time'],
       ...s.jury.map((j) => [j.team, j.juror, ...crit.map((n) => (j.scores.find((x) => x.name === n) || {}).score), j.total, j.max_total, j.at])]);
     if (kind === 'host-log') csvDownload(name, [['time', 'action', 'detail'], ...s.log.map((l) => [l.at, l.action, l.detail])]);
