@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { networkInterfaces, homedir } from 'node:os';
 import { exec, spawn } from 'node:child_process';
 import { connect } from 'node:net';
+import { Resolver } from 'node:dns/promises';
 import { createHash } from 'node:crypto';
 import { gzip, gunzipSync, gzipSync } from 'node:zlib';
 import { promisify } from 'node:util';
@@ -270,17 +271,19 @@ for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(s, stop)
 // https address through Cloudflare (free, no account). The QR and jury links switch to it once it's up (~15 s).
 // The tunnel runs as its own process: if Pitch Poll is closed by mistake or crashes, Resume finds it still running
 // and keeps the SAME address, so phones already on the page carry on. A new address only comes after a restart of
-// the laptop (or if the tunnel itself dies; then the QR updates by itself). Without internet: wifi address only.
+// the laptop, or when the tunnel dies or its address stops working (then the QR updates by itself, see tunnelTick).
+// Without internet: wifi address only.
 const CLOUDFLARED = { version: '2026.9.3', sha256: 'f096265ec2fcbe9bb6e2d64268db167ced3fcbb83d894bdb9e2fcdb26f2ea7e2' };
 const cloudflaredExe = join(ROOT, 'local', 'bin', 'cloudflared.exe');
 const tunnelOn = flag('tunnel') || (!memory && !flag('no-tunnel') && !args.includes('--data')); // tests: off unless --tunnel
 const TUNNEL_METRICS = `127.0.0.1:${20241 + (port - 8787)}`; // where the tunnel reports its address (one per port)
 let publicUrl = null;
-async function tunnelAddress() {
+async function tunnelStatus() { // null: no tunnel running for this port
+  const o = { signal: AbortSignal.timeout(1500) };
   try {
-    const r = await fetch(`http://${TUNNEL_METRICS}/quicktunnel`, { signal: AbortSignal.timeout(1500) });
-    const { hostname } = await r.json();
-    return hostname ? 'https://' + hostname : null;
+    const { hostname } = await (await fetch(`http://${TUNNEL_METRICS}/quicktunnel`, o)).json();
+    const ready = (await fetch(`http://${TUNNEL_METRICS}/ready`, o)).ok; // 503 when no connection to Cloudflare
+    return { url: hostname ? 'https://' + hostname : null, ready };
   } catch { return null; }
 }
 async function ensureCloudflared() { // first run on a new laptop: fetch the pinned version and check it is genuine
@@ -295,12 +298,42 @@ async function ensureCloudflared() { // first run on a new laptop: fetch the pin
     return true;
   } catch (e) { say(`  Could not get cloudflared (${e.message}). Phones must use this laptop's wifi.`); return false; }
 }
-let tunnelStarted = 0;
+// Is the address definitely unreachable from outside? Only certain answers count: public DNS says the name does not
+// exist, or Cloudflare says no tunnel is behind it (530). Public DNS, not the laptop's: a campus DNS that blocks or
+// fails proves nothing about phones on mobile data.
+const publicDns = new Resolver({ timeout: 4000, tries: 2 });
+publicDns.setServers(['1.1.1.1', '8.8.8.8']);
+async function addressGone(url) {
+  try { await publicDns.resolve4(new URL(url).hostname); } catch (e) { return e.code === 'ENOTFOUND'; }
+  try { return (await fetch(url + '/public-url', { signal: AbortSignal.timeout(8000) })).status === 530; } catch { return false; }
+}
+let tunnelStarted = 0, tunnelDownSince = 0, lastCheck = 0, busy = false;
 async function keepTunnel() {
+  if (busy) return; // a check can take longer than the 5 s between calls
+  busy = true;
+  try { await tunnelTick(); } finally { busy = false; }
+}
+async function tunnelTick() {
   const was = publicUrl;
-  publicUrl = await tunnelAddress();
+  const t = await tunnelStatus();
+  // A tunnel can keep naming an address phones can no longer reach (2026-10-15: the QR led phones to "server not
+  // found"). Only a connected tunnel goes in the QR. It is replaced (phones get a new address) when disconnected for
+  // 30 s, or when its address is checked (every 30 s) and is gone, e.g. a tunnel left running from days before.
+  // A tunnel this server just started is first checked after 2 min, once its name has surely reached public DNS.
+  tunnelDownSince = !t || t.ready ? 0 : tunnelDownSince || Date.now();
+  let gone = tunnelDownSince && Date.now() - tunnelDownSince > 30000;
+  if (t?.ready && t.url && Date.now() - lastCheck > 30000 && Date.now() - tunnelStarted > 120000) {
+    lastCheck = Date.now();
+    gone = await addressGone(t.url);
+  }
+  publicUrl = t?.ready && !gone ? t.url : null;
+  if (gone) {
+    // ponytail: kills every cloudflared, incl. another port's test tunnel; fine for one event laptop
+    exec('taskkill /F /IM cloudflared.exe');
+    tunnelDownSince = 0; tunnelStarted = 0;
+  }
   // http2: this campus blocks the tunnel's default (QUIC/UDP) connection. A new tunnel at most once a minute.
-  if (!publicUrl && Date.now() - tunnelStarted > 60000 && await ensureCloudflared()) {
+  else if (!t && Date.now() - tunnelStarted > 60000 && await ensureCloudflared()) {
     tunnelStarted = Date.now();
     spawn(cloudflaredExe, ['tunnel', '--no-autoupdate', '--protocol', 'http2', '--metrics', TUNNEL_METRICS, '--url', `http://127.0.0.1:${port}`],
       { detached: true, stdio: 'ignore', windowsHide: true }).unref();
