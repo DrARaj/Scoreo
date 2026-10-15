@@ -64,19 +64,19 @@
 .counts { display: flex; gap: 6vmin; }
 .counts b { display: block; font: 400 7vmin/1 var(--display); color: #fff; }
 .counts > div > span { color: var(--cream); font-weight: 700; }
-.vote-side { width: 37vmin; display: flex; flex-direction: column; align-items: center; gap: 2.4vmin; }
+.vote-side { width: 41vmin; display: flex; flex-direction: column; align-items: center; gap: 1.8vmin; }
 .vote-side .closed-stamp { margin-top: 10vmin; }
-.vote-qr { margin: 0; width: 29vmin; padding: .9vmin; border-radius: 2vmin; background: linear-gradient(140deg, #f3dfb5, rgba(201,150,94,.55) 45%, #e6c083);
+.vote-qr { margin: 0; width: 26vmin; padding: .9vmin; border-radius: 2vmin; background: linear-gradient(140deg, #f3dfb5, rgba(201,150,94,.55) 45%, #e6c083);
   box-shadow: 0 1.4vmin 3vmin -1.4vmin rgba(0,0,0,.7); }
 .vote-qr i { display: block; line-height: 0; background: #fff; border-radius: 1.3vmin; padding: 1.4vmin; }
 .vote-qr i svg { display: block; width: 100%; height: auto; }
 .vote-qr figcaption { text-align: center; font: 400 3.2vmin/1 var(--display); color: var(--navy-950); padding: 1.1vmin 0 .5vmin; }
-.ring-lg { width: 37vmin; height: 37vmin; position: relative; }
+.ring-lg { width: 41vmin; height: 41vmin; position: relative; }
 .ring-lg svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
 .ring-lg circle { fill: none; stroke-width: 6; }
 .ring-lg .trk { stroke: rgba(255,255,255,.12); }
 .ring-lg .arc { stroke: var(--gold-hi); stroke-linecap: round; transition: stroke-dashoffset .25s linear, stroke .3s; filter: drop-shadow(0 0 1.2vmin rgba(230,192,131,.6)); }
-.ring-lg b { position: absolute; inset: 0; display: grid; place-items: center; font: 400 15vmin/1 var(--display); color: #fff; }
+.ring-lg b { position: absolute; inset: 0; display: grid; place-items: center; font: 400 17vmin/1 var(--display); color: #fff; }
 .closed-stamp { font: 400 6vmin/1 var(--display); color: var(--gold-hi); border: .5vmin solid var(--gold-hi); border-radius: 2vmin; padding: 2vmin 3vmin; transform: rotate(-5deg); display: inline-block; }
 
 /* reveal */
