@@ -91,13 +91,14 @@ export default function Screen() {
         {shown && shown.kind !== 'idle' && <div className="scr-brand">
           <Credits labels={false} replay={shown.key} /><div><strong>{ev?.title}</strong><span>{ev?.subtitle}</span></div>
         </div>}
-        {/* hidden on the result and leaderboard; the same address comes back for the next pitch and vote */}
-        {shown && (shown.kind === 'pitch' || shown.kind === 'voting') && <div className="mini-qr">Scan to vote<i dangerouslySetInnerHTML={{ __html: QR }} /></div>}
+        {/* small QR during the pitch; while voting it moves into the scene, large; none on the result or leaderboard.
+            Always the same address. */}
+        {shown?.kind === 'pitch' && <div className="mini-qr">Scan to vote<i dangerouslySetInnerHTML={{ __html: QR }} /></div>}
       </div>
       <main className="scr-stage" ref={stage} aria-live="polite">
         {shown?.kind === 'idle' && <Idle ev={ev} url={url} QR={QR} />}
         {shown?.kind === 'pitch' && team && <Pitch t={team} order={order} total={results?.teams.length} />}
-        {shown?.kind === 'voting' && team && <Voting t={team} left={left} judges={results?.jurors.length ?? 0} />}
+        {shown?.kind === 'voting' && team && <Voting t={team} left={left} judges={results?.jurors.length ?? 0} QR={QR} />}
         {shown?.kind === 'reveal' && rteam && <Reveal t={rteam} weight={results.event.jury_weight} sound={reveal} />}
         {shown?.kind === 'board' && results && <Board teams={results.teams} />}
       </main>
@@ -165,7 +166,7 @@ function Pitch({ t, order, total }) {
   );
 }
 
-function Voting({ t, left, judges }) {
+function Voting({ t, left, judges, QR }) {
   const avg = Math.round(t.avg_score * 10) / 10;
   const most = Math.max(1, ...t.dist);
   const closed = left <= 0;
@@ -196,12 +197,16 @@ function Voting({ t, left, judges }) {
         </div>
       </div>
       {closed
-        ? <div style={{ width: '42vmin', textAlign: 'center' }}><span className="closed-stamp" ref={stampRef}>Locked</span></div>
-        : <div className="ring-lg" role="timer" aria-label={`${left} seconds left`}>
-            <svg viewBox="0 0 100 100"><circle className="trk" cx="50" cy="50" r="44" />
-              <circle className="arc" cx="50" cy="50" r="44" pathLength="100" strokeDasharray="100"
-                strokeDashoffset={100 - Math.min(100, (left / 60) * 100)} style={left <= 10 ? { stroke: '#ff7a5c' } : undefined} /></svg>
-            <b ref={numRef}>{left}</b>
+        ? <div className="vote-side"><span className="closed-stamp" ref={stampRef}>Locked</span></div>
+        : <div className="vote-side">
+            <div className="ring-lg" role="timer" aria-label={`${left} seconds left`}>
+              <svg viewBox="0 0 100 100"><circle className="trk" cx="50" cy="50" r="44" />
+                <circle className="arc" cx="50" cy="50" r="44" pathLength="100" strokeDasharray="100"
+                  strokeDashoffset={100 - Math.min(100, (left / 60) * 100)} style={left <= 10 ? { stroke: '#ff7a5c' } : undefined} /></svg>
+              <b ref={numRef}>{left}</b>
+            </div>
+            {/* big enough to scan from the back of the hall while voting is open */}
+            <figure className="vote-qr"><i dangerouslySetInnerHTML={{ __html: QR }} /><figcaption>Scan to vote</figcaption></figure>
           </div>}
     </div>
   );

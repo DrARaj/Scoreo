@@ -10,14 +10,14 @@
 .scr-brand { display: flex; align-items: center; gap: 2vmin; }
 .scr .credits { box-shadow: 0 .5em 1.1em -.5em rgba(0,0,0,.7), 0 0 1.2em -.2em rgba(230,192,131,.25); }
 .scr .credits-core { flex-wrap: nowrap; }
-.scr-top .credits { font-size: 7.8vmin; }
+.scr-top .credits { font-size: 7vmin; }
 /* welcome screen: the labelled credits rail, centred along the bottom */
 .s-credits { position: fixed; left: 0; right: 0; bottom: 4.5vmin; z-index: 3; display: flex; justify-content: center; }
 .s-credits .credits { font-size: min(14vmin, calc((100vw - 6vmin) / 10.6)); } /* fits 4:3 projectors too */
 .scr-brand strong { display: block; font: 400 3.4vmin/1.05 var(--display); color: #fff; }
 .scr-brand span { display: block; margin-top: .6vmin; font: 500 italic 2.2vmin/1.2 var(--serif); color: var(--gold-hi); }
 .mini-qr { display: flex; align-items: center; gap: 1.6vmin; font: 700 2.2vmin var(--sans); color: var(--cream); }
-.mini-qr i { display: block; width: 12vmin; background: #fff; border-radius: 1vmin; line-height: 0; padding: .4vmin; }
+.mini-qr i { display: block; width: 14vmin; background: #fff; border-radius: 1vmin; line-height: 0; padding: .4vmin; }
 .scr-stage { position: fixed; inset: 20vmin 5vmin 5vmin; z-index: 2; display: flex; flex-direction: column; justify-content: center; }
 .scr-stage:has(.s-board) { justify-content: flex-start; }
 .scr-stage:has(.s-idle) { inset: 5vmin 5vmin 30vmin; }
@@ -64,12 +64,19 @@
 .counts { display: flex; gap: 6vmin; }
 .counts b { display: block; font: 400 7vmin/1 var(--display); color: #fff; }
 .counts > div > span { color: var(--cream); font-weight: 700; }
-.ring-lg { width: 42vmin; height: 42vmin; position: relative; }
+.vote-side { width: 34vmin; display: flex; flex-direction: column; align-items: center; gap: 3vmin; }
+.vote-side .closed-stamp { margin-top: 10vmin; }
+.vote-qr { margin: 0; width: 100%; padding: .9vmin; border-radius: 2vmin; background: linear-gradient(140deg, #f3dfb5, rgba(201,150,94,.55) 45%, #e6c083);
+  box-shadow: 0 1.4vmin 3vmin -1.4vmin rgba(0,0,0,.7); }
+.vote-qr i { display: block; line-height: 0; background: #fff; border-radius: 1.3vmin; padding: 1.4vmin; }
+.vote-qr i svg { display: block; width: 100%; height: auto; }
+.vote-qr figcaption { text-align: center; font: 400 3.2vmin/1 var(--display); color: var(--navy-950); padding: 1.1vmin 0 .5vmin; }
+.ring-lg { width: 28vmin; height: 28vmin; position: relative; }
 .ring-lg svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
 .ring-lg circle { fill: none; stroke-width: 6; }
 .ring-lg .trk { stroke: rgba(255,255,255,.12); }
 .ring-lg .arc { stroke: var(--gold-hi); stroke-linecap: round; transition: stroke-dashoffset .25s linear, stroke .3s; filter: drop-shadow(0 0 1.2vmin rgba(230,192,131,.6)); }
-.ring-lg b { position: absolute; inset: 0; display: grid; place-items: center; font: 400 15vmin/1 var(--display); color: #fff; }
+.ring-lg b { position: absolute; inset: 0; display: grid; place-items: center; font: 400 11vmin/1 var(--display); color: #fff; }
 .closed-stamp { font: 400 6vmin/1 var(--display); color: var(--gold-hi); border: .5vmin solid var(--gold-hi); border-radius: 2vmin; padding: 2vmin 3vmin; transform: rotate(-5deg); display: inline-block; }
 
 /* reveal */
