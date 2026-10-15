@@ -25,7 +25,7 @@ create table if not exists app.event (
   current_team  int,
   sound         jsonb not null default '{"enabled": true, "volume": 0.8, "picks": {}}',
   screen        text not null default 'idle'
-                check (screen in ('idle','pitch','voting','reveal','leaderboard')),
+                check (screen in ('idle','pitch','voting','reveal','leaderboard','winners')),
   host_hash     text not null
 );
 
@@ -119,6 +119,10 @@ do $$ begin
     alter table app.audience_votes add column score smallint not null check (score between 0 and 10);
   end if;
 end $$;
+-- 2026-10-16: the 'winners' screen (podium ceremony)
+alter table app.event drop constraint if exists event_screen_check;
+alter table app.event add constraint event_screen_check
+  check (screen in ('idle','pitch','voting','reveal','leaderboard','winners'));
 drop function if exists app.team_stats();
 drop function if exists public.cast_vote(int, uuid, boolean);
 

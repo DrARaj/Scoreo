@@ -37,6 +37,7 @@ export default function Audience() {
     setSending(true);
     try {
       await rpc('cast_vote', { _team: t.id, _device: device, _score: pending });
+      navigator.vibrate?.(60);
       await refresh(); // the server keeps the first vote per phone; show what it recorded
     } catch (err) {
       toast(err.message.includes('closed') ? 'Voting just closed. Your vote was not counted.' : 'Could not send your vote. Check your internet and tap Lock again.', true);
@@ -46,7 +47,7 @@ export default function Audience() {
 
   return (
     <>
-      <Masthead title={ev?.title ?? 'Public Health Innovation Challenge'} sub={ev?.subtitle ?? 'ACIES 2026'} />
+      <Masthead title={ev?.title ?? 'Public Health Innovation Challenge'} sub={ev?.subtitle ?? 'ACIES 2026'} compact={view === 'vote' || view === 'confirm'} />
       <ClickSpark sparkColor={SPARKS} sparkCount={14} sparkRadius={46} sparkSize={16} shape="star" duration={700} disabled={reduced()}>
         <main className="wrap" aria-live="polite" style={{ minHeight: '60vh' }}>
           <section className="card" ref={stage} key={view}>
@@ -70,11 +71,13 @@ export default function Audience() {
               </div>
               <SplitText key={t.name} text={t.name} tag="h1" className="team-name" textAlign="left" delay={30} duration={0.6} />
               <p data-in className="muted">{t.pitch}</p>
-              <div className="meter" data-in>
+              <div className={score === null ? 'meter untouched' : 'meter'} data-in>
                 <output htmlFor="score" className="meter-val">{score ?? '?'}<small>/10</small></output>
                 <input id="score" type="range" min="0" max="10" step="1" value={score ?? 5} onChange={(e) => setScore(+e.target.value)}
+                  onPointerUp={(e) => setScore(+e.currentTarget.value)} onKeyUp={(e) => setScore(+e.currentTarget.value)}
                   aria-label={`Your score for ${t.name}, 0 to 10`} />
                 <div className="meter-ticks" aria-hidden="true">{[...Array(11).keys()].map((n) => <span key={n}>{n}</span>)}</div>
+                {score === null && <p className="meter-hint">Tap or drag along the bar to choose your score</p>}
               </div>
               <div className="vote-grid">
                 <button data-in className="btn gold vote-btn" disabled={score === null} onClick={() => setPending(score)}>
@@ -100,7 +103,7 @@ export default function Audience() {
               <p data-in className="muted">for <strong>{t.name}</strong>. Watch the big screen for the verdict.</p>
             </div>}
           </section>
-          <p className="center small"><a href="results.html">Results and full vote record</a></p>
+          {view !== 'vote' && view !== 'confirm' && <p className="center small"><a href="results.html">Results and full vote record</a></p>}
         </main>
       </ClickSpark>
       <Footer />
@@ -114,17 +117,12 @@ function Voted({ t }) {
     gsap.fromTo(stamp.current, { scale: 1.8, rotate: -14, autoAlpha: 0 },
       { scale: 1, rotate: -4, autoAlpha: 1, duration: reduced() ? 0.01 : 0.55, ease: 'back.out(1.6)', delay: 0.15 });
   }, []);
-  const avg = Math.round(t.avg_score * 10) / 10;
   return (
     <div className="center">
       <p data-in className="muted">Your score for <strong>{t.name}</strong></p>
       <p style={{ margin: '18px 0' }}><span className="stamp" ref={stamp}>{t.my_vote}/10</span></p>
       <p data-in className="muted small">Locked. Watch the big screen for the verdict.</p>
-      <div className="livebar" data-in>
-        <p className="eyebrow" style={{ marginBottom: 6 }}>Audience average so far, from <Live value={t.votes} /> votes</p>
-        <div className="trk"><div className="inv" style={{ width: avg * 10 + '%' }} /></div>
-        <div className="row"><span>0</span><span><Live value={avg} /> / 10</span><span>10</span></div>
-      </div>
+      <p data-in className="small"><strong><Live value={t.votes} /></strong> {t.votes === 1 ? 'vote' : 'votes'} so far. The audience average appears on the big screen when voting closes.</p>
     </div>
   );
 }

@@ -96,15 +96,16 @@ export function Credits({ labels = true, names, replay, loop }) {
   );
 }
 
-export function Masthead({ title, sub, wide }) {
+// `compact`: one slim row of logos and a one-line title, for the moments a phone needs its screen for voting.
+export function Masthead({ title, sub, wide, compact }) {
   const ref = useRef(null);
   useGSAP(() => {
     gsap.from('.mast-title > *', { y: 14, autoAlpha: 0, duration: .6, stagger: .08, delay: .3, ease: 'power3.out' });
   }, { scope: ref });
   return (
-    <header className="mast" ref={ref}>
+    <header className={compact ? 'mast compact' : 'mast'} ref={ref}>
       <div className={`wrap ${wide ? 'wide' : ''}`}>
-        <div className="mast-row"><Credits /><div className="mast-title"><strong>{title}</strong><span>{sub}</span></div></div>
+        <div className="mast-row"><Credits labels={!compact} /><div className="mast-title"><strong>{title}</strong>{!compact && <span>{sub}</span>}</div></div>
       </div>
       <Waves />
     </header>

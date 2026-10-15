@@ -190,7 +190,7 @@ with sync_playwright() as p:
                     expect(pg.locator('h1.team-name')).to_have_text(name, timeout=10000)
                     for k, c in enumerate(criteria):
                         pg.locator(f'#c{k}').fill(str(max(0, min(int(c['max']), round(float(c['max']) * (quality[tid] + random.uniform(-.15, .15)))))))
-                    pg.get_by_text('Submit scores').click()
+                    pg.get_by_text('Review and submit').click(); pg.get_by_text('Submit scores').click()
                     expect(pg.get_by_text('You scored')).to_be_visible(timeout=8000)
                 elif kind == 'phone':
                     sc = max(0, min(10, round(random.gauss(quality[tid] * 10, 2))))

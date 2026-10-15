@@ -245,3 +245,10 @@ test('upgrading an Invest/Pass database archives its votes first', async () => {
   assert.equal((await old.query(`select public.cast_vote($1, gen_random_uuid(), 6) as v`, [t])).rows[0].v, 'ok');
   assert.equal((await old.query(`select subtitle from app.event`)).rows[0].subtitle, 'Shark Tank-style Innovation Challenge');
 });
+
+test('the winners screen can be shown; unknown screens are refused', async () => {
+  await rpc('admin_set_screen', P, 'winners', null);
+  assert.equal((await rpc('get_state', null)).event.screen, 'winners');
+  await rejects(rpc('admin_set_screen', P, 'nonsense', null), /check constraint/);
+  await rpc('admin_set_screen', P, 'idle', null);
+});

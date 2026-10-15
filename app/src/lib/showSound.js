@@ -134,7 +134,7 @@ export function useShowSound(state, shown, left) {
   }, [t?.votes]); // eslint-disable-line
 
   // called by the projector the moment one screen starts sliding out: the whoosh peaks at the hand-over
-  const transition = (from, to) => { if (unlocked && from && from !== to && to !== 'reveal') d.play('transition', 0.85); };
+  const transition = (from, to) => { if (unlocked && from && from !== to && to !== 'reveal' && to !== 'winners') d.play('transition', 0.85); };
 
   // reveal timeline hooks (called by the Reveal scene at each step)
   const drum = useRef(null);
@@ -147,5 +147,18 @@ export function useShowSound(state, shown, left) {
     },
     onFinal() { if (!unlocked) return; d.play('finalHit'); setTimeout(() => d.play('applause'), 150); },
   };
-  return { needsClick: enabled && !unlocked, reveal, transition };
+  // winners podium (called by the Winners scene): a chime for third and second, a drumroll, then the winner
+  const podium = {
+    async onStep(step) {
+      if (!unlocked) return;
+      if (step === 'third') d.play('judge', 0);
+      if (step === 'second') d.play('judge', 2);
+      if (step === 'roll') drum.current = await d.play('drumroll', 3);
+      if (step === 'first') {
+        drum.current?.stop?.(0.3); drum.current = null;
+        d.play('finalHit'); setTimeout(() => d.play('applause'), 150); setTimeout(() => d.play('fanfare'), 900);
+      }
+    },
+  };
+  return { needsClick: enabled && !unlocked, reveal, podium, transition };
 }

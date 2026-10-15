@@ -6,12 +6,13 @@ import { Masthead, toast, Live, useEnter, Ring, reduced } from '../ui.jsx';
 import { MOMENTS, RECORDED, DEFAULT_PICKS, createDirector } from '../lib/showSound.js';
 import * as S from '../lib/sounds.js';
 
-const MODES = { idle: 'Screen: welcome + QR', pitch: 'Screen: now pitching', reveal: 'Screen: result', leaderboard: 'Screen: leaderboard' };
+const MODES = { idle: 'Screen: welcome + QR', pitch: 'Screen: now pitching', reveal: 'Screen: result', leaderboard: 'Screen: leaderboard', winners: 'Screen: winners' };
 
 export default function Host() {
   const [pass, setPass] = useState(() => sessionStorage.getItem('pp_host') || '');
   const [version, setVersion] = useState(0); // bump to re-fill the setup forms after a save
   const bump = () => setVersion((v) => v + 1);
+  const [secs, setSecs] = useState(60); // voting time, used by the running order and the live bar
   const [live, err, refresh] = usePoll(async () => {
     const [data, state] = await Promise.all([rpc('admin_get', { _pass: pass }), timed('get_state', {})]);
     return { data, state };
@@ -39,10 +40,11 @@ export default function Host() {
   return (
     <>
       <Masthead title={state.event.title} sub="Host control" wide />
-      <LiveBar t={t} mode={mode} open={open} judges={data.jurors.length} act={act} />
+      <LiveBar t={t} mode={mode} open={open} judges={data.jurors.length} act={act} secs={secs}
+        allRevealed={data.team_rows.length > 0 && data.team_rows.every((r) => r.revealed)} />
       <main className="wrap wide">
         {pass === 'change-me' && <div className="card" style={{ borderColor: 'var(--danger, #b3261e)' }}><strong>Change the host password before the event.</strong> Pitch Poll can be opened from the internet, so anyone who guesses <code>change-me</code> could control the show. Change it under "New event and archives".</div>}
-        <Order data={data} t={t} act={act} />
+        <Order data={data} t={t} act={act} secs={secs} setSecs={setSecs} />
         <details className="card"><summary>Teams</summary><Teams key={'t' + version} rows={data.team_rows} act={act} bump={bump} /></details>
         <details className="card"><summary>Jury</summary><Jurors data={data} act={act} bump={bump} /></details>
         <details className="card"><summary>Sound</summary><SoundSettings ev={state.event} act={act} /></details>
@@ -74,10 +76,20 @@ function Login({ onSubmit, busy }) {
 const btnLive = { background: 'rgba(255,255,255,.12)', borderColor: 'rgba(255,255,255,.3)' };
 const btnOn = { background: '#fff', color: 'var(--brand)' };
 
-function LiveBar({ t, mode, open, judges, act }) {
+// The obvious next step is one big gold button; everything else is small. "Close voting now" sits apart (it cannot be undone).
+function nextStep(t, mode, open, allRevealed, act, secs) {
+  if (t && !t.opened_at && !t.revealed) return [`Open voting for ${t.name}`, () => act('admin_open_voting', { _team: t.id, _seconds: secs || 60 })];
+  if (t && t.opened_at && !open && !t.revealed) return ['Reveal result', () => act('admin_reveal')];
+  if (mode === 'leaderboard' && allRevealed) return ['Announce the winners', () => act('admin_set_screen', { _screen: 'winners' })];
+  if (t?.revealed && mode === 'reveal') return ['Show leaderboard', () => act('admin_set_screen', { _screen: 'leaderboard' })];
+  return null;
+}
+
+function LiveBar({ t, mode, open, judges, act, secs, allRevealed }) {
   const ref = useEnter((t?.id ?? '') + mode, { x: 0, y: -10 });
   const left = t ? secondsLeft(t.closes_at) : 0;
   const label = mode === 'voting' ? (open ? 'Voting is open' : 'Voting closed') : MODES[mode];
+  const next = nextStep(t, mode, open, allRevealed, act, secs);
   return (
     <div style={{ position: 'sticky', top: 0, zIndex: 5, background: 'var(--brand)', color: '#fff', padding: '12px 0', boxShadow: '0 8px 24px -12px rgba(0,0,0,.5)' }}>
       <div className="wrap wide" ref={ref}>
@@ -89,12 +101,15 @@ function LiveBar({ t, mode, open, judges, act }) {
           </div>
           {open && <div data-in style={{ background: '#fff', borderRadius: 99, padding: 3 }}><Ring left={left} /></div>}
         </div>
-        <div className="row" style={{ marginTop: 10 }} data-in>
-          <button className="btn sm" style={btnLive} disabled={!t || !t.opened_at || t.revealed} onClick={() => act('admin_extend', { _seconds: 30 }, '+30 seconds')}>+30 s</button>
-          <button className="btn sm" style={btnLive} disabled={!open} onClick={() => confirm('Close voting now?') && act('admin_close_now', {}, 'Voting closed')}>Close voting now</button>
-          <button className="btn sm gold" disabled={!t || !t.opened_at || open || (t.revealed && mode === 'reveal')} onClick={() => act('admin_reveal')}>{t?.revealed ? 'Show result again' : 'Reveal result'}</button>
-          <button className="btn sm" style={mode === 'idle' ? btnOn : btnLive} onClick={() => act('admin_set_screen', { _screen: 'idle' })}>Screen: welcome + QR</button>
-          <button className="btn sm" style={mode === 'leaderboard' ? btnOn : btnLive} onClick={() => act('admin_set_screen', { _screen: 'leaderboard' })}>Screen: leaderboard</button>
+        <div className="row host-actions" style={{ marginTop: 10 }} data-in>
+          {next && <button className="btn gold host-next" onClick={next[1]}>{next[0]}</button>}
+          {t?.opened_at && !t.revealed && <button className="btn sm" style={btnLive} onClick={() => act('admin_extend', { _seconds: 30 }, '+30 seconds')}>+30 s</button>}
+          {t?.revealed && mode !== 'reveal' && <button className="btn sm" style={btnLive} onClick={() => act('admin_reveal')}>Show result again</button>}
+          <span className="host-gap" />
+          {['idle', 'leaderboard', 'winners'].map((m) => (
+            <button key={m} className="btn sm" style={mode === m ? btnOn : btnLive} onClick={() => act('admin_set_screen', { _screen: m })}>{MODES[m]}</button>
+          ))}
+          {open && <button className="btn sm host-danger" onClick={() => confirm('Close voting now? Phones stop accepting votes at once.') && act('admin_close_now', {}, 'Voting closed')}>Close voting now</button>}
         </div>
       </div>
     </div>
@@ -108,8 +123,7 @@ function status(t) {
   return <span className="pill">Not started</span>;
 }
 
-function Order({ data, t, act }) {
-  const [secs, setSecs] = useState(60);
+function Order({ data, t, act, secs, setSecs }) {
   const ref = useEnter(data.team_rows.length);
   const cur = t?.id;
   return (

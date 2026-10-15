@@ -85,7 +85,7 @@ with sync_playwright() as p:
         for k in range(4):
             jp.locator(f'#c{k}').fill(str(8 - i * 3))
         if i == 0: jp.screenshot(path=f'{SHOTS}/7-jury-form.png', full_page=True)
-        jp.get_by_text('Submit scores').click()
+        jp.get_by_text('Review and submit').click(); jp.get_by_text('Submit scores').click()
         expect(jp.get_by_text('You scored')).to_be_visible(timeout=6000)
 
     expect(screen.locator('.counts > div').nth(0).locator('b')).to_have_text('2', timeout=6000)
@@ -95,7 +95,7 @@ with sync_playwright() as p:
     host.screenshot(path=f'{SHOTS}/9-host-live.png')
 
     # reveal
-    if host.get_by_text('Close voting now').is_enabled(): host.get_by_text('Close voting now').click()
+    if host.get_by_text('Close voting now').count(): host.get_by_text('Close voting now').click()
     expect(host.locator('button:has-text("Reveal result")')).to_be_enabled(timeout=5000)
     host.locator('button:has-text("Reveal result")').click()
     # scores 8 and 2 -> average 5 -> 50; jury (32/40=80%, 20/40=50%) -> 65%; final 65*.7 + 50*.3 = 60.5
@@ -107,6 +107,12 @@ with sync_playwright() as p:
     expect(screen.locator('.board')).to_contain_text('HealthBot', timeout=6000)
     screen.wait_for_timeout(1500)
     screen.screenshot(path=f'{SHOTS}/11-screen-leaderboard.png')
+
+    host.get_by_text('Screen: winners').click()
+    expect(screen.locator('.pod.first')).to_contain_text('HealthBot', timeout=8000)
+    expect(screen.locator('.pod.first')).to_be_visible(timeout=15000)  # the winner rises last, after the drumroll
+    screen.wait_for_timeout(1500)
+    screen.screenshot(path=f'{SHOTS}/11b-screen-winners.png')
 
     res = watch(b.new_context(viewport={'width': 1280, 'height': 1000}).new_page(), 'results')
     res.goto(BASE + 'results.html')

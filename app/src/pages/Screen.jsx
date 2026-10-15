@@ -36,10 +36,11 @@ export default function Screen() {
   if (state && ev.screen === 'voting' && t) want = { key: 'voting' + t.id, kind: 'voting', id: t.id };
   if (state && ev.screen === 'reveal') want = rt && rt.revealed ? { key: 'reveal' + t.id, kind: 'reveal', id: t.id } : null;
   if (state && ev.screen === 'leaderboard') want = results ? { key: 'board', kind: 'board' } : null;
+  if (state && ev.screen === 'winners') want = results ? { key: 'winners', kind: 'winners' } : null;
 
   const [shown, setShown] = useState(null);
   const stage = useRef(null);
-  const { needsClick, reveal, transition } = useShowSound(state, shown, left);
+  const { needsClick, reveal, podium, transition } = useShowSound(state, shown, left);
   useEffect(() => {
     if (!want || want.key === shown?.key) return;
     if (!shown || reduced()) return setShown(want);
@@ -48,7 +49,7 @@ export default function Screen() {
   }, [want?.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     if (!shown || !stage.current) return;
-    const from = shown.kind === 'reveal' ? { y: 160 } : shown.kind === 'board' ? { scale: 1.14 } : { x: 200 };
+    const from = shown.kind === 'reveal' || shown.kind === 'winners' ? { y: 160 } : shown.kind === 'board' ? { scale: 1.14 } : { x: 200 };
     gsap.fromTo(stage.current, { ...from, autoAlpha: 0 },
       { x: 0, y: 0, scale: 1, autoAlpha: 1, duration: reduced() ? 0.01 : 0.62, ease: 'power4.out' });
   }, [shown?.key]);
@@ -64,7 +65,7 @@ export default function Screen() {
 
   let mood = 'idle';
   if (shown?.kind === 'voting') mood = left > 0 ? (left <= 10 ? 'urgent' : 'voting') : 'idle';
-  if (shown?.kind === 'reveal') mood = 'reveal';
+  if (shown?.kind === 'reveal' || shown?.kind === 'winners') mood = 'reveal';
   if (shown?.kind === 'board') mood = 'leaderboard';
 
   const [isFs, setFs] = useState(false);
@@ -87,10 +88,9 @@ export default function Screen() {
       {shown?.kind === 'idle' && <img className="s-campus" src="brand/campus.webp" alt="" />}
       {shown?.kind === 'idle' && <div className="s-credits"><Credits names loop /></div>}
       <div className="scr-top">
-        {/* partner credits stay up on every scene: a compact plate here, the full labelled rail on the welcome screen */}
-        {shown && shown.kind !== 'idle' && <div className="scr-brand">
-          <Credits labels={false} replay={shown.key} /><div><strong>{ev?.title}</strong><span>{ev?.subtitle}</span></div>
-        </div>}
+        {/* partner credits stay up on every scene: a compact plate here, the full labelled rail on the welcome screen.
+            No title beside it: the welcome screen carries the title, every other scene has its own heading. */}
+        {shown && shown.kind !== 'idle' && <div className="scr-brand"><Credits labels={false} replay={shown.key} /></div>}
         {/* small QR during the pitch; while voting it moves into the scene, large; none on the result or leaderboard.
             Always the same address. */}
         {shown?.kind === 'pitch' && <div className="mini-qr">Scan to vote<i dangerouslySetInnerHTML={{ __html: QR }} /></div>}
@@ -101,6 +101,7 @@ export default function Screen() {
         {shown?.kind === 'voting' && team && <Voting t={team} left={left} judges={results?.jurors.length ?? 0} QR={QR} />}
         {shown?.kind === 'reveal' && rteam && <Reveal t={rteam} weight={results.event.jury_weight} sound={reveal} />}
         {shown?.kind === 'board' && results && <Board teams={results.teams} />}
+        {shown?.kind === 'winners' && results && <Winners teams={results.teams} sound={podium} />}
       </main>
       {!isFs && <button className="btn" id="fs" onClick={toggleFs}>Full screen (F)</button>}
       {needsClick && <div className="sound-hint">🔊 Click anywhere or press F to turn on sound</div>}
@@ -183,15 +184,19 @@ function Voting({ t, left, judges, QR }) {
       <div>
         <p className="s-eyebrow">{closed ? 'Voting closed' : 'Score this pitch from 0 to 10'}</p>
         <SplitText key={t.name} text={t.name} tag="h1" className="s-team" textAlign="left" delay={30} duration={0.6} />
-        <div className="bars">
-          <div className="bar score"><span>Average</span><div className="trk"><div className="fill" style={{ width: avg * 10 + '%' }} /></div>
-            <div className="val"><Live value={avg} /><small>out of 10</small></div></div>
-        </div>
-        {/* how many phones gave each score */}
-        <div className="dist" aria-hidden="true">
-          {t.dist.map((n, i) => <div key={i}><i style={{ height: (n / most) * 100 + '%' }} /><span>{i}</span></div>)}
-        </div>
-        <div className="counts">
+        {/* the average and the spread stay hidden while voting is open: seeing them would pull later votes towards them */}
+        {closed && (t.votes ? <>
+          <div className="bars">
+            <div className="bar score"><span>Average</span><div className="trk"><div className="fill" style={{ width: avg * 10 + '%' }} /></div>
+              <div className="val"><Live value={avg} /><small>out of 10</small></div></div>
+          </div>
+          {/* how many phones gave each score */}
+          <div className="dist" aria-hidden="true">
+            {t.dist.map((n, i) => <div key={i}><i style={{ height: (n / most) * 100 + '%' }} /><span>{i}</span></div>)}
+          </div>
+        </> : <p className="s-empty">No audience votes for this pitch.</p>)}
+        {!closed && !t.votes && <p className="s-empty">Waiting for the first votes. Scan the code to score.</p>}
+        <div className={closed ? 'counts' : 'counts big'}>
           <div><b><Live value={t.votes} /></b><span>audience votes</span></div>
           <div><b><Live value={t.jury_done} />/{judges}</b><span>judges scored</span></div>
         </div>
@@ -250,7 +255,7 @@ function Reveal({ t, weight, sound }) {
         <h1 className="s-team">{t.name}</h1>
         <div className="bars">
           <div className="bar score"><span>Audience</span><div className="trk"><div className="fill" data-w={t.audience_pct} style={{ transition: 'none' }} /></div>
-            <div className="val"><CountUp to={Math.round(t.avg_score * 10) / 10} duration={2.2} startWhen={phase >= 1} /><small>out of 10, from {t.votes} {t.votes === 1 ? 'vote' : 'votes'}</small></div></div>
+            <div className="val"><CountUp to={t.audience_pct} duration={2.2} startWhen={phase >= 1} /><small>out of 100, from {t.votes} {t.votes === 1 ? 'vote' : 'votes'}</small></div></div>
         </div>
         <div className="judges">
           {t.jury.length ? t.jury.map((j) => (
@@ -285,6 +290,7 @@ function Board({ teams }) {
         <h1>Leaderboard</h1>
         <p>{leftCount ? `Standings so far, ${leftCount} ${leftCount === 1 ? 'team' : 'teams'} still to pitch` : 'Final standings'}</p>
       </div>
+      {!ranked.length && <p className="s-empty">Each team appears here once its result is revealed.</p>}
       <ol className="board">
         <li className="head"><span>Rank</span><span>Team</span><span className="n">Jury</span><span className="n">Audience</span><span className="n">Final score</span></li>
         {ranked.map((x, i) => (
@@ -295,6 +301,55 @@ function Board({ teams }) {
           </li>
         ))}
       </ol>
+    </div>
+  );
+}
+
+// The podium: third place, a pause, the runner-up, a drumroll, then the winner with the gold sparks and the fanfare.
+// Same order as the leaderboard (highest final first; a tie goes to the higher jury score). Fewer than three revealed: shows what there is.
+const PLACES = ['Winner', 'Runner-up', 'Third place'];
+const PLACE_CLS = ['first', 'second', 'third'];
+function Winners({ teams, sound }) {
+  const top = teams.filter((x) => x.revealed).sort((a, b) => b.final - a.final || b.jury_pct - a.jury_pct).slice(0, 3);
+  const ref = useRef(null);
+  const spark = useRef(null);
+  useLayoutEffect(() => {
+    if (!top.length) return;
+    const r = reduced();
+    const ctx = gsap.context(() => {
+      const rise = { y: 0, autoAlpha: 1, duration: r ? 0.01 : 0.9, ease: 'expo.out' };
+      gsap.set('.pod', { y: 70, autoAlpha: 0 });
+      const tl = gsap.timeline({ delay: r ? 0 : 0.8 });
+      if (top[2]) tl.call(() => sound?.onStep('third')).to('.pod.third', rise).to({}, { duration: r ? 0 : 1.8 });
+      if (top[1]) tl.call(() => sound?.onStep('second')).to('.pod.second', rise).to({}, { duration: r ? 0 : 1.6 });
+      tl.call(() => sound?.onStep('roll')).to({}, { duration: r ? 0 : 3 })
+        .call(() => {
+          sound?.onStep('first');
+          const f = ref.current?.querySelector('.pod.first .pod-name'), box = ref.current?.getBoundingClientRect();
+          if (!f || !box || r) return;
+          const b = f.getBoundingClientRect();
+          for (let i = 0; i < 4; i++) setTimeout(() => spark.current?.spark(b.left - box.left + b.width / 2, b.top - box.top + b.height / 2), 300 + i * 200);
+        })
+        .to('.pod.first', { y: 0, autoAlpha: 1, duration: r ? 0.01 : 1.1, ease: 'back.out(1.4)' });
+    }, ref);
+    return () => ctx.revert();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div ref={ref} className="s-winners" style={{ position: 'relative' }}>
+      <ClickSpark ref={spark} sparkColor={GOLD} sparkCount={26} sparkRadius={170} sparkSize={34} shape="star" duration={1300} glow={0.8}>
+        <div className="board-title"><h1>Winners</h1></div>
+        {!top.length && <p className="s-empty">The winners appear here once results are revealed.</p>}
+        <div className="podium">
+          {/* drawn runner-up, winner, third: the winner stands in the middle, highest */}
+          {[1, 0, 2].filter((i) => top[i]).map((i) => (
+            <div key={top[i].id} className={'pod ' + PLACE_CLS[i]}>
+              <p className="pod-place">{PLACES[i]}</p>
+              <p className="pod-name">{top[i].name}</p>
+              <div className="pod-block"><b>{fmt(top[i].final)}</b><span>final score</span></div>
+            </div>
+          ))}
+        </div>
+      </ClickSpark>
     </div>
   );
 }

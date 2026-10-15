@@ -112,7 +112,7 @@ with sync_playwright() as p:
                 q = quality[team_ids[name]]
                 for k, c in enumerate(criteria):
                     pg.locator(f'#c{k}').fill(str(max(0, min(int(c['max']), round(float(c['max']) * (q + random.uniform(-.15, .15)))))))
-                pg.get_by_text('Submit scores').click()
+                pg.get_by_text('Review and submit').click(); pg.get_by_text('Submit scores').click()
                 expect(pg.get_by_text('You scored')).to_be_visible(timeout=8000)
             elif kind == 'phone':
                 sc = max(0, min(10, round(random.gauss(quality[team_ids[name]] * 10, 2))))
