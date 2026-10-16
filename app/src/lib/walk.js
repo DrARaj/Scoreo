@@ -25,5 +25,5 @@ export function stepWalk({ w, target }, r = rand) {
   if (r() < 0.1) next += Math.sign(target - w || 1) * between(6, 13, r); // a burst
   if (next > HI) next = HI - (next - HI); // bounce, never stick to an edge
   if (next < LO) next = LO + (LO - next);
-  return { w: Math.min(HI, Math.max(LO, next)), target, ms: between(260, 620, r) };
+  return { w: Math.min(HI, Math.max(LO, next)), target, ms: between(130, 310, r) }; // a new step every 0.13-0.31 s
 }

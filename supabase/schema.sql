@@ -123,6 +123,8 @@ end $$;
 alter table app.event drop constraint if exists event_screen_check;
 alter table app.event add constraint event_screen_check
   check (screen in ('idle','pitch','voting','reveal','leaderboard','winners'));
+-- 2026-10-16: once the winners have been shown the event is over: the welcome screen thanks people instead of showing the QR
+alter table app.event add column if not exists winners_shown boolean not null default false;
 drop function if exists app.team_stats();
 drop function if exists public.cast_vote(int, uuid, boolean);
 
@@ -239,7 +241,7 @@ begin
   delete from jury_scores;
   perform set_config('app.allow_wipe', 'off', true);
   update teams set opened_at = null, closes_at = null, revealed = false;
-  update event set current_team = null, screen = 'idle';
+  update event set current_team = null, screen = 'idle', winners_shown = false;
   delete from audit_log;  -- it is inside the archive
   perform log('new_session', case when aid is null then 'started (nothing to archive)'
     else 'previous session saved as archive #' || aid || ' (' || nv || ' audience votes, ' || nj || ' jury scores)' end);
@@ -260,7 +262,7 @@ language sql stable security definer set search_path = app, pg_temp as $$
     'event', jsonb_build_object(
       'title', e.title, 'subtitle', e.subtitle, 'logo_url', e.logo_url,
       'color_primary', e.color_primary, 'color_accent', e.color_accent,
-      'jury_weight', e.jury_weight, 'screen', e.screen, 'sound', e.sound,
+      'jury_weight', e.jury_weight, 'screen', e.screen, 'sound', e.sound, 'winners_shown', e.winners_shown,
       'custom_sounds', coalesce((select jsonb_agg(moment order by moment) from custom_sounds), '[]')),
     'team', case when t.id is null then null else jsonb_build_object(
       'id', t.id, 'name', t.name, 'pitch', t.pitch,
@@ -547,7 +549,8 @@ begin
   if _team is not null and _team is distinct from (select current_team from event) then
     update teams set closes_at = now() where closes_at > now();
   end if;
-  update event set screen = _screen, current_team = coalesce(_team, current_team);
+  update event set screen = _screen, current_team = coalesce(_team, current_team),
+                   winners_shown = winners_shown or _screen = 'winners';
   perform log('screen', _screen || coalesce(' · ' || team_label(_team), ''));
 end $$;
 

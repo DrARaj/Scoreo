@@ -249,8 +249,12 @@ test('upgrading an Invest/Pass database archives its votes first', async () => {
 });
 
 test('the winners screen can be shown; unknown screens are refused', async () => {
+  assert.equal((await rpc('get_state', null)).event.winners_shown, false, 'event not over yet');
   await rpc('admin_set_screen', P, 'winners', null);
   assert.equal((await rpc('get_state', null)).event.screen, 'winners');
   await rejects(rpc('admin_set_screen', P, 'nonsense', null), /check constraint/);
   await rpc('admin_set_screen', P, 'idle', null);
+  assert.equal((await rpc('get_state', null)).event.winners_shown, true, 'back on welcome after the winners: thank-you, no QR');
+  await rpc('admin_reset_all', P, 'RESET');
+  assert.equal((await rpc('get_state', null)).event.winners_shown, false, 'a new event shows the QR again');
 });

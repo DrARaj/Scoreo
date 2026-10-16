@@ -40,6 +40,8 @@
 .s-sub { font: 500 italic 4.6vmin/1.15 var(--serif); color: var(--gold-hi); margin: 0; }
 .s-conclave { font: 700 2.7vmin/1.2 var(--sans); letter-spacing: .04em; color: var(--cream); margin: 4.4vmin 0 0; }
 .s-theme { font: 500 italic 2.7vmin/1.35 var(--serif); color: #c9d4de; margin: .8vmin 0 0; max-width: 60ch; text-wrap: balance; }
+.s-thanks { font: 700 4.4vmin/1.25 var(--sans); color: #fff; margin: 5vmin 0 0; text-align: center; text-wrap: balance; }
+.s-thanks::before { content: ''; display: block; width: 14vmin; height: 3px; margin: 0 auto 2.4vmin; background: var(--gold-grad); border-radius: 2px; } /* short gold rule above, centred */
 .s-qr { width: 44vmin; }
 .s-qr .qr { background: #fff; border-radius: 1.6vmin; line-height: 0; padding: 1.2vmin; }
 .s-qr p { text-align: center; margin: 1.6vmin 0 0; font: 400 4vmin var(--display); color: #fff; }

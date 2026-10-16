@@ -156,13 +156,15 @@ function Idle({ ev, url, QR }) {
         <p className="s-sub">{ev.subtitle}</p>
         <p className="s-conclave">ACIES 2026 · 9th Annual Conclave · IIPH Gandhinagar</p>
         <p className="s-theme">&ldquo;Advancing Health through Innovation, Equity and Resilience&rdquo;</p>
+        {/* after the winners the event is over: thank people, and no QR (there is nothing left to vote on) */}
+        {ev.winners_shown && <p className="s-thanks">Thank you for joining us. Congratulations to every team.</p>}
       </div>
-      <div className="s-qr">
+      {!ev.winners_shown && <div className="s-qr">
         <StarBorder as="div" color="#e6c083" thickness={3} radius={20} stars={2} glow={1} sparkle backgroundColor="#ffffff" textColor="#03314f" style={{ padding: 0 }}>
           <div className="qr" dangerouslySetInnerHTML={{ __html: QR }} />
         </StarBorder>
         <p>Scan to vote</p><small>{url}</small>
-      </div>
+      </div>}
     </div>
   );
 }

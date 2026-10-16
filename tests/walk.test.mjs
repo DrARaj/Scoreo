@@ -10,13 +10,13 @@ test('stays within the limits and every step has a sane length', () => {
   for (let i = 0; i < 20000; i++) {
     s = stepWalk(s);
     assert.ok(s.w >= LO && s.w <= HI, `w=${s.w}`);
-    assert.ok(s.ms >= 260 && s.ms <= 620);
+    assert.ok(s.ms >= 130 && s.ms <= 310);
   }
 });
 
 test('roams low and high within a 60 s vote instead of settling on one level', () => {
   for (let k = 0; k < 50; k++) {
-    const ws = run(140); // about 60 s of steps
+    const ws = run(280); // about 60 s of steps
     assert.ok(Math.min(...ws) < 42 && Math.max(...ws) > 62, `range ${Math.min(...ws)}..${Math.max(...ws)}`);
   }
 });
