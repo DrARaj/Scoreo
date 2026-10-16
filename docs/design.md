@@ -24,7 +24,7 @@ Static site built from `app/` to `dist/` + Supabase Postgres (`supabase/schema.s
 - `audience_votes` / `jury_scores` are append-only: trigger blocks UPDATE/DELETE
   (only `admin_reset_all`, for wiping rehearsal data, bypasses it — and it is logged).
 - Every host action is written to a public `audit_log`.
-- `/results.html`: per-team numbers, each judge's scores, the log, CSV export — for revealed teams.
+- `/results.html`: per-team numbers and each judge's scores, for revealed teams. The log and the formatted Excel record are on the host page (password).
   Unrevealed teams show vote counts only (no spoilers).
 
 ## Pages

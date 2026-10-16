@@ -5,6 +5,7 @@ import { configured, laptop, rpc, timed, usePoll, useNow, secondsLeft, isOpen, q
 import { Masthead, toast, Live, useEnter, Ring, reduced } from '../ui.jsx';
 import { MOMENTS, RECORDED, DEFAULT_PICKS, createDirector } from '../lib/showSound.js';
 import * as S from '../lib/sounds.js';
+import { downloadRecord } from '../lib/record.js';
 
 const MODES = { idle: 'Screen: welcome + QR', pitch: 'Screen: now pitching', reveal: 'Screen: result', leaderboard: 'Screen: leaderboard', winners: 'Screen: winners' };
 
@@ -49,6 +50,7 @@ export default function Host() {
         <details className="card"><summary>Jury</summary><Jurors data={data} act={act} bump={bump} /></details>
         <details className="card"><summary>Sound</summary><SoundSettings ev={state.event} act={act} /></details>
         <details className="card"><summary>Event, branding and scoring</summary><EventForm key={'e' + version} ev={data.event} act={act} bump={bump} /></details>
+        <details className="card"><summary>Records and host log</summary><Records data={data} pass={pass} /></details>
         <details className="card"><summary>New event and archives</summary><Danger act={act} setPass={setPass} bump={bump} pass={pass} /></details>
         <p className="small"><a href="results.html" target="_blank">Public results page</a> · <a href="./" target="_blank">Audience voting page</a> · <a href="screen.html" target="_blank">Big screen</a></p>
       </main>
@@ -278,45 +280,58 @@ function EventForm({ ev, act, bump }) {
   );
 }
 
-function csvDownload(name, rows) {
-  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const blob = new Blob([rows.map((r) => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' });
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name });
-  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+// This session's record: one Excel workbook (standings, jury scores, audience ballots, host log) and the host action log.
+// Host only (needs the password).
+const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+function Records({ data, pass }) {
+  const [busy, setBusy] = useState(false);
+  async function excel() {
+    setBusy(true);
+    try {
+      const b = await rpc('admin_get_ballots', { _pass: pass });
+      await downloadRecord({ event: data.event, teams: data.teams, audience: b.audience, jury: b.jury, log: data.log },
+        'record-' + new Date().toLocaleString('sv-SE').slice(0, 16).replace(/[: ]/g, '-'));
+    } catch (e) { toast('Could not create the Excel file: ' + e.message, true); } finally { setBusy(false); }
+  }
+  return (
+    <>
+      <p className="muted small">One Excel file with four sheets: final standings, every judge's scores, every audience ballot (each phone shown as an anonymous code) and the host log. Formatted with the event logos, ready to print or share. Covers revealed teams.</p>
+      <div className="row">
+        <button className="btn gold" onClick={excel} disabled={busy}>{busy ? 'Preparing…' : 'Download record (Excel)'}</button>
+      </div>
+      <h3 style={{ marginTop: 22 }}>Host action log</h3>
+      <p className="muted small">Every host action, newest first. Votes can never be edited or deleted; the only exception is starting a new event, and it appears here.</p>
+      <div className="scroll-x"><table>
+        <thead><tr><th>Time</th><th>Action</th><th>Detail</th></tr></thead>
+        <tbody>{data.log.length ? data.log.map((l, i) => (
+          <tr key={data.log.length - i}><td>{clock(l.at)}</td><td>{l.action.replace(/_/g, ' ')}</td><td>{l.detail}</td></tr>
+        )) : <tr><td colSpan="3" className="muted">No actions yet.</td></tr>}</tbody>
+      </table></div>
+    </>
+  );
 }
 
 // Every finished session, kept permanently in the database. Downloads as CSV.
 function Archives({ pass, version }) {
   const [list, setList] = useState(null);
   useEffect(() => { rpc('admin_list_archives', { _pass: pass }).then(setList).catch(() => setList([])); }, [pass, version]);
-  // one click = one file (browsers block several downloads from a single click)
-  async function download(a, kind) {
+  async function download(a) {
     const s = await rpc('admin_get_archive', { _pass: pass, _id: a.id });
     const day = new Date(a.at).toLocaleString('sv-SE').slice(0, 16).replace(/[: ]/g, '-');
-    const crit = (s.event.criteria || []).map((c) => c.name);
-    const name = `archive-${a.id}-${day}-${kind}.csv`;
-    // archives from before 2026-10-16 hold Invest/Pass votes (invest, pass, invest_pct, vote) instead of 0–10 scores
-    if (kind === 'standings') csvDownload(name, [['rank', 'team', 'revealed', 'audience votes', 'average score /10', 'audience /100', 'jury %', 'judges', 'final'],
-      ...s.standings.map((t, i) => [i + 1, t.team, t.revealed ? 'yes' : 'no', t.votes ?? t.invest + t.pass, t.avg_score, t.audience_pct ?? t.invest_pct, t.jury_pct, t.jurors_scored, t.final])]);
-    if (kind === 'audience-votes') csvDownload(name, [['team', 'phone code', 'vote', 'time'], ...s.audience.map((v) => [v.team, v.device, v.score ?? v.vote, v.at])]);
-    if (kind === 'jury-scores') csvDownload(name, [['team', 'judge', ...crit, 'total', 'max', 'time'],
-      ...s.jury.map((j) => [j.team, j.juror, ...crit.map((n) => (j.scores.find((x) => x.name === n) || {}).score), j.total, j.max_total, j.at])]);
-    if (kind === 'host-log') csvDownload(name, [['time', 'action', 'detail'], ...s.log.map((l) => [l.at, l.action, l.detail])]);
+    // archives from before 2026-10-16 hold Invest/Pass votes (invest, pass, invest_pct) instead of 0–10 scores
+    const teams = s.standings.map((t) => ({ ...t, name: t.team, votes: t.votes ?? t.invest + t.pass, audience_pct: t.audience_pct ?? t.invest_pct }));
+    await downloadRecord({ event: s.event, teams, audience: s.audience, jury: s.jury, log: s.log }, `archive-${a.id}-${day}`)
+      .catch((e) => toast('Could not create the Excel file: ' + e.message, true));
   }
   if (!list) return <p className="muted small">Loading archives…</p>;
   if (!list.length) return <p className="muted small">No archived sessions yet. One is created automatically every time a new event is started.</p>;
   return (
     <div className="scroll-x"><table>
-      <thead><tr><th>#</th><th>Archived</th><th>Why</th><th className="num">Audience votes</th><th className="num">Jury scores</th><th>Download (CSV)</th></tr></thead>
+      <thead><tr><th>#</th><th>Archived</th><th>Why</th><th className="num">Audience votes</th><th className="num">Jury scores</th><th>Download</th></tr></thead>
       <tbody>{list.map((a) => (
         <tr key={a.id}><td>{a.id}</td><td>{new Date(a.at).toLocaleString()}</td><td className="small">{a.label}</td>
           <td className="num">{a.votes}</td><td className="num">{a.scores}</td>
-          <td><div className="row">
-            <button className="btn sm ghost" onClick={() => download(a, 'standings')}>Standings</button>
-            <button className="btn sm ghost" onClick={() => download(a, 'audience-votes')}>Audience votes</button>
-            <button className="btn sm ghost" onClick={() => download(a, 'jury-scores')}>Jury scores</button>
-            <button className="btn sm ghost" onClick={() => download(a, 'host-log')}>Host log</button>
-          </div></td></tr>
+          <td><button className="btn sm ghost" onClick={() => download(a)}>Excel record</button></td></tr>
       ))}</tbody>
     </table></div>
   );

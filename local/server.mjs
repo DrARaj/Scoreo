@@ -98,7 +98,7 @@ const latestArchiveWithDb = () => existsSync(archiveDir)
 let db;
 let queue = Promise.resolve();
 function serial(fn) { const p = queue.then(fn, fn); queue = p.catch(() => {}); return p; }
-const READS = new Set(['get_state', 'get_results', 'get_ballots', 'jury_get', 'admin_get', 'admin_list_archives', 'admin_get_archive', 'get_custom_sound']);
+const READS = new Set(['get_state', 'get_results', 'admin_get_ballots', 'jury_get', 'admin_get', 'admin_list_archives', 'admin_get_archive', 'get_custom_sound']);
 function rpc(fn, a) {
   if (!/^[a-z_]+$/.test(fn)) return Promise.reject(new Error('bad function'));
   const keys = Object.keys(a).filter((k) => /^_[a-z0-9_]+$/.test(k));

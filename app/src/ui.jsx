@@ -63,7 +63,9 @@ const CREDITS = [
 
 // Gold-rimmed shell holding a paper plate. Arrives once (plate rises, logos settle one by one, a gold glint sweeps across);
 // the glint sweeps again whenever `replay` changes, or slowly forever with `loop`. `names` writes ACIES 2026 under its mark.
-export function Credits({ labels = true, names, replay, loop }) {
+// `only`: show just these logo files (the projector splits the credits into a left and a right plate).
+export function Credits({ labels = true, names, replay, loop, only, className = '' }) {
+  const groups = only ? CREDITS.map((g) => ({ ...g, logos: g.logos.filter(([src]) => only.includes(src)) })).filter((g) => g.logos.length) : CREDITS;
   const ref = useRef(null);
   const arrived = useRef(false);
   useGSAP(() => {
@@ -77,9 +79,9 @@ export function Credits({ labels = true, names, replay, loop }) {
       .fromTo('.sheen', { xPercent: 0, skewX: -18 }, sweep, '-=0.5');
   }, { scope: ref, dependencies: [replay] });
   return (
-    <div ref={ref} className="credits">
+    <div ref={ref} className={`credits ${className}`}>
       <div className="credits-core">
-        {CREDITS.map((g) => (
+        {groups.map((g) => (
           <figure key={g.role} className={`cr-group ${g.cls ?? ''}`}>
             {labels && <figcaption>{g.role}</figcaption>}
             <div className="cr-logos">
@@ -144,7 +146,10 @@ export function useEnter(k, opts = {}) {
 }
 
 export function Ring({ left, total = 60, size = 'sm' }) {
-  const off = 100 - Math.min(100, (left / total) * 100);
+  // added time (+30 s) can push `left` past `total`: the ring then refills to full and drains from there
+  const peak = useRef(total);
+  if (left > peak.current) peak.current = left;
+  const off = 100 - Math.min(100, (left / peak.current) * 100);
   return (
     <div className={`ring-${size}`} role="timer" aria-label={`${left} seconds left`}>
       <svg viewBox="0 0 100 100"><circle className="trk" cx="50" cy="50" r="42" />

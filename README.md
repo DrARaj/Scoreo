@@ -12,7 +12,7 @@ Design and decisions: [docs/design.md](docs/design.md).
 | `jury.html?k=…` | Each judge (printed QR card) | Score each team on the criteria |
 | `screen.html` | Projector | Welcome + QR, now pitching, countdown, reveal, leaderboard |
 | `host.html` | Organiser (laptop or phone) | Run the show, teams, judges, branding, criteria |
-| `results.html` | Anyone | Standings, every judge's scores, CSV downloads, host action log |
+| `results.html` | Anyone | Standings and every judge's scores (the Excel record and the host action log are on the host page) |
 
 ## Running it on this laptop (rehearsals, or as the event-day backup)
 
@@ -36,7 +36,7 @@ Two icons on the desktop (also in this folder as `.bat` files):
   starts it also gets a full `database\` copy. Nothing in it is ever deleted by the program. It is kept outside the program folder on purpose:
   deleting or replacing `pitch-poll` never touches the archives. Desktop shortcut: **Pitch Poll Archive**.
 - The same archive is also kept inside the database; the host panel → **New event and archives** lists every
-  session with CSV downloads.
+  session with a formatted Excel record (standings, jury scores, audience ballots, host log).
 - Phones must be on the same wifi as the laptop. If the wifi blocks devices from reaching each other,
   run the laptop on a phone hotspot.
 
@@ -119,7 +119,7 @@ Gloock + Alegreya type, and the brochure's navy-and-gold wave swoosh.
 - Every host action is logged publicly with a timestamp.
 
 Limits to know: someone who clears their browser or uses a second phone can vote again.
-That's why the audience counts for 30% and the jury for 70%. Keep the host password and jury
+That's why the audience counts for 25% and the jury for 75%. Keep the host password and jury
 cards private: anyone holding them can act as the host or that judge.
 
 ## Development

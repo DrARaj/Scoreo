@@ -19,7 +19,7 @@ create table if not exists app.event (
   logo_url      text,
   color_primary text not null default '#03314f',
   color_accent  text not null default '#c9965e',
-  jury_weight   int  not null default 70 check (jury_weight between 0 and 100),
+  jury_weight   int  not null default 75 check (jury_weight between 0 and 100),
   criteria      jsonb not null default
     '[{"name":"Innovation","max":10},{"name":"Public-health impact","max":10},{"name":"Feasibility","max":10},{"name":"Scalability","max":10}]',
   current_team  int,
@@ -353,7 +353,7 @@ begin
   return 'ok';
 end $$;
 
--- Public results: revealed teams in full; others only show vote counts.
+-- Public results: revealed teams in full; others only show vote counts. The host log is in admin_get.
 create or replace function public.get_results() returns jsonb
 language sql stable security definer set search_path = app, pg_temp as $$
   select jsonb_build_object(
@@ -378,15 +378,16 @@ language sql stable security definer set search_path = app, pg_temp as $$
                       where js.team_id = t.id), '[]'))
            else '{}'::jsonb end
         order by t.position, t.id)
-      from teams t join team_stats() s on s.team_id = t.id), '[]'),
-    'log', coalesce((select jsonb_agg(jsonb_build_object('at', at, 'action', action, 'detail', detail)
-                     order by id desc) from audit_log), '[]'));
+      from teams t join team_stats() s on s.team_id = t.id), '[]'));
 $$;
 
--- Raw ballots of revealed teams, for CSV export. Device ids are shortened hashes.
-create or replace function public.get_ballots() returns jsonb
-language sql stable security definer set search_path = app, pg_temp as $$
-  select jsonb_build_object(
+-- Raw ballots of revealed teams, for CSV export (host only). Device ids are shortened hashes.
+drop function if exists public.get_ballots();
+create or replace function public.admin_get_ballots(_pass text) returns jsonb
+language plpgsql stable security definer set search_path = app, pg_temp as $$
+begin
+  perform require_host(_pass);
+  return jsonb_build_object(
     'audience', coalesce((select jsonb_agg(jsonb_build_object(
         'team', t.name, 'device', left(md5(v.device_id::text), 10),
         'score', v.score, 'at', v.created_at)
@@ -398,7 +399,7 @@ language sql stable security definer set search_path = app, pg_temp as $$
         order by t.position, t.id, j.position, j.id)
       from jury_scores s join teams t on t.id = s.team_id join jurors j on j.id = s.juror_id
       where t.revealed), '[]'));
-$$;
+end $$;
 
 -- ---------- host functions (password required) ------------------------
 
@@ -414,7 +415,9 @@ begin
                  'closes_at', t.closes_at, 'revealed', t.revealed,
                  'votes', s.votes, 'jurors_scored', s.jurors_scored)
                  order by t.position, t.id)
-                 from teams t join team_stats() s on s.team_id = t.id), '[]'));
+                 from teams t join team_stats() s on s.team_id = t.id), '[]'),
+    'log', coalesce((select jsonb_agg(jsonb_build_object('at', at, 'action', action, 'detail', detail)
+                     order by id desc) from audit_log), '[]'));
 end $$;
 
 create or replace function public.admin_set_event(
@@ -679,7 +682,7 @@ revoke all on all functions in schema public from public;
 grant execute on function
   public.get_state(uuid), public.cast_vote(int, uuid, int),
   public.jury_get(text), public.jury_submit(text, int, jsonb),
-  public.get_results(), public.get_ballots(),
+  public.get_results(), public.admin_get_ballots(text),
   public.admin_get(text), public.admin_set_event(text, text, text, text, text, text, int, jsonb),
   public.admin_change_password(text, text),
   public.admin_save_team(text, int, text, text, int), public.admin_delete_team(text, int),

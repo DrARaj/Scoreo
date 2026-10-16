@@ -98,8 +98,8 @@ with sync_playwright() as p:
     if host.get_by_text('Close voting now').count(): host.get_by_text('Close voting now').click()
     expect(host.locator('button:has-text("Reveal result")')).to_be_enabled(timeout=5000)
     host.locator('button:has-text("Reveal result")').click()
-    # scores 8 and 2 -> average 5 -> 50; jury (32/40=80%, 20/40=50%) -> 65%; final 65*.7 + 50*.3 = 60.5
-    expect(screen.locator('.final b')).to_have_text('60.5', timeout=20000)
+    # scores 8 and 2 -> average 5 -> 50; jury (32/40=80%, 20/40=50%) -> 65%; final 65*.75 + 50*.25 = 61.25
+    expect(screen.locator('.final b')).to_have_text('61.25', timeout=20000)
     screen.wait_for_timeout(1500)
     screen.screenshot(path=f'{SHOTS}/10-screen-reveal.png')
 
@@ -116,8 +116,10 @@ with sync_playwright() as p:
 
     res = watch(b.new_context(viewport={'width': 1280, 'height': 1000}).new_page(), 'results')
     res.goto(BASE + 'results.html')
-    expect(res.locator('tbody.standings')).to_contain_text('60.5', timeout=8000)
-    expect(res.locator('#log')).to_contain_text('revealed')
+    expect(res.locator('tbody.standings')).to_contain_text('61.25', timeout=8000)
+    expect(res.get_by_text('Host action log')).to_have_count(0)   # the log and downloads are host-only now
+    host.click('summary:has-text("Records and host log")')
+    expect(host.locator('details:has(summary:has-text("Records and host log")) tbody')).to_contain_text('revealed', timeout=5000)
     res.wait_for_timeout(1200)
     res.screenshot(path=f'{SHOTS}/12-results.png', full_page=True)
 

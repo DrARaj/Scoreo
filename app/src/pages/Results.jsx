@@ -1,4 +1,4 @@
-// Public results: standings, every judge's scores, CSV downloads, host action log.
+// Public results: standings and every judge's scores. CSV downloads and the host log are on the host page.
 import { useEffect, useRef } from 'react';
 import Lenis from 'lenis';
 import { gsap } from 'gsap';
@@ -6,15 +6,7 @@ import { configured, rpc, usePoll, applyBrand } from '../lib/api.js';
 import { Masthead, Footer, Live, reduced } from '../ui.jsx';
 import SplitText from '../bits/SplitText.jsx';
 
-const time = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const rank = (r) => r.teams.filter((t) => t.revealed).sort((a, b) => b.final - a.final || b.jury_pct - a.jury_pct);
-
-function csv(name, rows) {
-  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const blob = new Blob([rows.map((row) => row.map(q).join(',')).join('\n')], { type: 'text/csv' });
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name });
-  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
 
 export default function Results() {
   const [r] = usePoll(() => rpc('get_results'), 5000, 0, configured);
@@ -34,19 +26,9 @@ export default function Results() {
   const w = r.event.jury_weight;
   const rest = r.teams.filter((t) => !t.revealed);
 
-  async function dlAudience() {
-    const b = await rpc('get_ballots');
-    csv('audience-ballots.csv', [['team', 'phone code', 'score /10', 'time'], ...b.audience.map((v) => [v.team, v.device, v.score, v.at])]);
-  }
-  async function dlJury() {
-    const b = await rpc('get_ballots');
-    csv('jury-scores.csv', [['team', 'judge', 'scores', 'total', 'max', 'time'],
-      ...b.jury.map((j) => [j.team, j.juror, j.scores.map((s) => `${s.name}: ${s.score}/${s.max}`).join('; '), j.total, j.max_total, j.at])]);
-  }
-
   return (
     <>
-      <Masthead title={r.event.title} sub="Results and full voting record" wide />
+      <Masthead title={r.event.title} sub="Results" wide />
       <main className="wrap wide" ref={ref} style={{ paddingBottom: 40 }}>
         <section className="card">
           <SplitText text="Standings" tag="h1" textAlign="left" delay={50} duration={0.7} />
@@ -81,27 +63,6 @@ export default function Results() {
           )) : <p className="muted">Nothing revealed yet.</p>}
         </section>
 
-        <section className="card">
-          <h2>Download the record</h2>
-          <p className="muted small">Every audience ballot (each phone shown as an anonymous code) and every jury score for revealed teams.</p>
-          <div className="row">
-            <button className="btn" onClick={dlAudience}>Audience ballots (CSV)</button>
-            <button className="btn" onClick={dlJury}>Jury scores (CSV)</button>
-            <button className="btn ghost" onClick={() => csv('standings.csv', [['rank', 'team', 'audience votes', 'average score /10', 'audience /100', 'jury %', 'final'],
-              ...ranked.map((t, i) => [i + 1, t.name, t.votes, t.avg_score, t.audience_pct, t.jury_pct, t.final])])}>Standings (CSV)</button>
-          </div>
-        </section>
-
-        <section className="card">
-          <h2>Host action log</h2>
-          <p className="muted small">Every action the host takes, newest first. Votes themselves can never be edited or deleted. The only exception is the rehearsal reset, and it appears here.</p>
-          <div className="scroll-x"><table>
-            <thead><tr><th>Time</th><th>Action</th><th>Detail</th></tr></thead>
-            <tbody id="log">{r.log.length ? r.log.map((l, i) => (
-              <tr key={r.log.length - i}><td>{time(l.at)}</td><td>{l.action.replace(/_/g, ' ')}</td><td>{l.detail}</td></tr>
-            )) : <tr><td colSpan="3" className="muted">No actions yet.</td></tr>}</tbody>
-          </table></div>
-        </section>
       </main>
       <Footer />
     </>

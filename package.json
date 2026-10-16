@@ -8,7 +8,7 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "node --test tests/db.test.mjs",
+    "test": "node --test tests/db.test.mjs tests/walk.test.mjs",
     "dev": "node local/server.mjs --memory",
     "build": "vite build",
     "dev:ui": "vite",
@@ -30,6 +30,7 @@
     "@react-spring/three": "10.0.3",
     "@react-three/fiber": "9.8.1",
     "@shadergradient/react": "2.4.20",
+    "exceljs": "4.4.0",
     "gsap": "3.15.0",
     "lenis": "1.3.26",
     "motion": "14.2.0",

@@ -113,7 +113,9 @@ test('close, extend, reopen, reveal and the maths', async () => {
 });
 
 test('ballot export only includes revealed teams; device ids hashed', async () => {
-  const b = await rpc('get_ballots');
+  const b = await rpc('admin_get_ballots', P);
+  await rejects(rpc('admin_get_ballots', 'nope'), /wrong host password/);
+  assert.equal((await rpc('get_results')).log, undefined, 'host log is not public');
   assert.equal(b.audience.length, 4);
   assert.equal(b.audience[0].device.length, 10);
   assert.equal(b.jury.length, 2);
@@ -131,7 +133,7 @@ test('moving to next team closes open voting', async () => {
 test('teams/jurors with votes cannot be deleted; every action is logged', async () => {
   await rejects(rpc('admin_delete_team', P, teamA), /cannot be deleted/);
   await rejects(rpc('admin_delete_juror', P, j1), /cannot be removed/);
-  const actions = (await rpc('get_results')).log.map((l) => l.action);
+  const actions = (await rpc('admin_get', P)).log.map((l) => l.action);
   for (const a of ['voting_opened', 'voting_closed_early', 'voting_extended', 'revealed', 'jury_submit'])
     assert.ok(actions.includes(a), a);
 });
@@ -148,7 +150,7 @@ test('starting a new event archives the old one first, then wipes votes', async 
   assert.ok(votesBefore > 0, 'there are votes to archive');
   await rejects(rpc('admin_reset_all', P, 'yes'), /RESET/);
   await rpc('admin_reset_all', P, 'RESET');
-  const r = await rpc('get_results');
+  const r = await rpc('admin_get', P);
   assert.ok(r.teams.every((t) => t.votes === 0 && !t.revealed), 'votes wiped');
   assert.equal(r.log.length, 1);
   assert.equal(r.log[0].action, 'new_session');
@@ -186,7 +188,7 @@ test('a new session with nothing in it does not create an empty archive', async 
   const n = (await rpc('admin_list_archives', P)).length;
   await rpc('admin_reset_all', P, 'RESET');           // nothing happened since: no new archive
   assert.equal((await rpc('admin_list_archives', P)).length, n);
-  assert.match((await rpc('get_results')).log[0].detail, /nothing to archive/);
+  assert.match((await rpc('admin_get', P)).log[0].detail, /nothing to archive/);
 });
 
 test('sound settings: host sets them, projector reads them, bad values are refused', async () => {

@@ -12,7 +12,10 @@ const SPARKS = ['#c9965e', '#e6c083', '#f3dfb5', '#0a5a85'];
 
 export default function Audience() {
   const device = useMemo(deviceId, []);
-  const [state, , refresh] = usePoll(() => timed('get_state', { _device: device }), 2500, 1500, configured);
+  // poll faster while a pitch is being voted on, so added time or an early close shows up within about a second
+  const [voting, setVoting] = useState(false);
+  const [state, , refresh] = usePoll(() => timed('get_state', { _device: device }), voting ? 1000 : 2500, voting ? 500 : 1500, configured);
+  useEffect(() => setVoting(!!(state?.team?.opened_at && !state.team.revealed)), [state]);
   useNow(250);
   const [score, setScore] = useState(null);     // where the slider is
   const [pending, setPending] = useState(null); // the score waiting for "Lock"
@@ -67,7 +70,7 @@ export default function Audience() {
             {view === 'vote' && <>
               <div className="row between" data-in>
                 <span className="eyebrow" style={{ margin: 0 }}>Your score for</span>
-                <Ring left={left} />
+                <Ring left={left} size="md" />
               </div>
               <SplitText key={t.name} text={t.name} tag="h1" className="team-name" textAlign="left" delay={30} duration={0.6} />
               <p data-in className="muted">{t.pitch}</p>
@@ -85,7 +88,7 @@ export default function Audience() {
               </div>
             </>}
             {view === 'confirm' && <>
-              <div className="row between" data-in><span className="eyebrow" style={{ margin: 0 }}>{t.name}</span><Ring left={left} /></div>
+              <div className="row between" data-in><span className="eyebrow" style={{ margin: 0 }}>{t.name}</span><Ring left={left} size="md" /></div>
               <p data-in className="lock-q">{pending}/10. Lock it in?</p>
               <p data-in className="lock-hi">Lock kiya jaaye?</p>
               <div className="vote-grid" data-in>
@@ -103,7 +106,6 @@ export default function Audience() {
               <p data-in className="muted">for <strong>{t.name}</strong>. Watch the big screen for the verdict.</p>
             </div>}
           </section>
-          {view !== 'vote' && view !== 'confirm' && <p className="center small"><a href="results.html">Results and full vote record</a></p>}
         </main>
       </ClickSpark>
       <Footer />

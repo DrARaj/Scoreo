@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { gsap } from 'gsap';
 import { configured, rpc, timed, usePoll, useNow, now, secondsLeft, qrSvg, usePublicBase, applyBrand } from '../lib/api.js';
 import { Credits, Live, reduced } from '../ui.jsx';
+import { startWalk, stepWalk } from '../lib/walk.js';
 import SplitText from '../bits/SplitText.jsx';
 import BlurText from '../bits/BlurText.jsx';
 import ShinyText from '../bits/ShinyText.jsx';
@@ -17,6 +18,9 @@ import './screen.css';
 const ShaderBg = lazy(() => import('./ShaderBg.jsx'));
 const fmt = (n) => String(Math.round((+n || 0) * 10) / 10);
 const GOLD = ['#e6c083', '#c9965e', '#f3dfb5', '#ffffff'];
+
+const LEFT_LOGOS = ['brand/phgtbi.png', 'brand/sghi.svg', 'brand/nsphi.png'];
+const RIGHT_LOGOS = ['brand/iiph.png', 'brand/alpha.svg'];
 
 export default function Screen() {
   const [state] = usePoll(() => timed('get_state', {}), 1000, 0, configured);
@@ -90,7 +94,12 @@ export default function Screen() {
       <div className="scr-top">
         {/* partner credits stay up on every scene: a compact plate here, the full labelled rail on the welcome screen.
             No title beside it: the welcome screen carries the title, every other scene has its own heading. */}
-        {shown && shown.kind !== 'idle' && <div className="scr-brand"><Credits labels={false} replay={shown.key} /></div>}
+        {/* voting, result and leaderboard: organisers on the left beside the event title, IIPH Gandhinagar and ACIES in the right corner */}
+        {['voting', 'reveal', 'board'].includes(shown?.kind) ? <>
+          <div className="scr-brand"><Credits labels={false} replay={shown.key} only={LEFT_LOGOS} />
+            <div className="scr-title"><strong>{ev?.title}</strong><span>{ev?.subtitle}</span></div></div>
+          <Credits labels={false} replay={shown.key} only={RIGHT_LOGOS} className="right" />
+        </> : shown && shown.kind !== 'idle' && <div className="scr-brand"><Credits labels={false} replay={shown.key} /></div>}
         {/* small QR during the pitch; while voting it moves into the scene, large; none on the result or leaderboard.
             Always the same address. */}
         {shown?.kind === 'pitch' && <div className="mini-qr">Scan to vote<i dangerouslySetInnerHTML={{ __html: QR }} /></div>}
@@ -169,8 +178,20 @@ function Pitch({ t, order, total }) {
 
 function Voting({ t, left, judges, QR }) {
   const avg = Math.round(t.avg_score * 10) / 10;
-  const most = Math.max(1, ...t.dist);
   const closed = left <= 0;
+  // added time can push `left` past 60: the ring then refills to full and drains from there
+  const peak = useRef(60);
+  if (left > peak.current) peak.current = left;
+  // while voting is open the bar is a decoy (lib/walk.js) so nobody can read the real average and be swayed by it.
+  // Each step finishes before the next one starts, so it moves smoothly instead of jerking back mid-slide.
+  const [walk, setWalk] = useState(startWalk);
+  useEffect(() => {
+    if (closed || reduced()) return;
+    let id, s = startWalk(); // fresh random start for every team, every time voting opens
+    const step = () => { s = stepWalk(s); setWalk(s); id = setTimeout(step, s.ms); };
+    step();
+    return () => clearTimeout(id);
+  }, [closed]);
   const stampRef = useRef(null);
   const numRef = useRef(null);
   useLayoutEffect(() => {
@@ -184,19 +205,13 @@ function Voting({ t, left, judges, QR }) {
       <div>
         <p className="s-eyebrow">{closed ? 'Voting closed' : 'Score this pitch from 0 to 10'}</p>
         <SplitText key={t.name} text={t.name} tag="h1" className="s-team" textAlign="left" delay={30} duration={0.6} />
-        {/* the average and the spread stay hidden while voting is open: seeing them would pull later votes towards them */}
-        {closed && (t.votes ? <>
-          <div className="bars">
-            <div className="bar score"><span>Average</span><div className="trk"><div className="fill" style={{ width: avg * 10 + '%' }} /></div>
-              <div className="val"><Live value={avg} /><small>out of 10</small></div></div>
-          </div>
-          {/* how many phones gave each score */}
-          <div className="dist" aria-hidden="true">
-            {t.dist.map((n, i) => <div key={i}><i style={{ height: (n / most) * 100 + '%' }} /><span>{i}</span></div>)}
-          </div>
-        </> : <p className="s-empty">No audience votes for this pitch.</p>)}
-        {!closed && !t.votes && <p className="s-empty">Waiting for the first votes. Scan the code to score.</p>}
-        <div className={closed ? 'counts' : 'counts big'}>
+        <div className="bars">
+          <div className="bar score"><span>Average</span><div className="trk">{/* while voting is open the bar drifts at random so nobody can read the real average and be swayed by it */}
+            {closed ? <div className="fill" style={{ width: avg * 10 + '%' }} />
+              : <div className="fill" style={{ width: walk.w + '%', transition: `width ${walk.ms}ms ease-in-out` }} />}</div>
+            <div className="val">{closed ? <Live value={avg} /> : '?'}<small>out of 10</small></div></div>
+        </div>
+        <div className="counts">
           <div><b><Live value={t.votes} /></b><span>audience votes</span></div>
           <div><b><Live value={t.jury_done} />/{judges}</b><span>judges scored</span></div>
         </div>
@@ -207,7 +222,7 @@ function Voting({ t, left, judges, QR }) {
             <div className="ring-lg" role="timer" aria-label={`${left} seconds left`}>
               <svg viewBox="0 0 100 100"><circle className="trk" cx="50" cy="50" r="44" />
                 <circle className="arc" cx="50" cy="50" r="44" pathLength="100" strokeDasharray="100"
-                  strokeDashoffset={100 - Math.min(100, (left / 60) * 100)} style={left <= 10 ? { stroke: '#ff7a5c' } : undefined} /></svg>
+                  strokeDashoffset={100 - Math.min(100, (left / peak.current) * 100)} style={left <= 10 ? { stroke: '#ff7a5c' } : undefined} /></svg>
               <b ref={numRef}>{left}</b>
             </div>
             {/* big enough to scan from the back of the hall while voting is open */}
@@ -255,7 +270,9 @@ function Reveal({ t, weight, sound }) {
         <h1 className="s-team">{t.name}</h1>
         <div className="bars">
           <div className="bar score"><span>Audience</span><div className="trk"><div className="fill" data-w={t.audience_pct} style={{ transition: 'none' }} /></div>
-            <div className="val"><CountUp to={t.audience_pct} duration={2.2} startWhen={phase >= 1} /><small>out of 100, from {t.votes} {t.votes === 1 ? 'vote' : 'votes'}</small></div></div>
+            <div className="val">{t.votes
+              ? <><CountUp to={t.audience_pct} duration={2.2} startWhen={phase >= 1} /><small>out of 100, from {t.votes} {t.votes === 1 ? 'vote' : 'votes'}</small></>
+              : <small>No audience votes</small>}</div></div>
         </div>
         <div className="judges">
           {t.jury.length ? t.jury.map((j) => (
