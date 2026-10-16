@@ -17,6 +17,8 @@ import './screen.css';
 
 const ShaderBg = lazy(() => import('./ShaderBg.jsx'));
 const fmt = (n) => String(Math.round((+n || 0) * 10) / 10);
+// final scores: exactly as stored (up to 2 decimals), the same figure the result screen counts up to
+const fmtFinal = (n) => String(Math.round((+n || 0) * 100) / 100);
 const GOLD = ['#e6c083', '#c9965e', '#f3dfb5', '#ffffff'];
 
 const LEFT_LOGOS = ['brand/phgtbi.png', 'brand/sghi.svg', 'brand/nsphi.png'];
@@ -94,8 +96,8 @@ export default function Screen() {
       <div className="scr-top">
         {/* partner credits stay up on every scene: a compact plate here, the full labelled rail on the welcome screen.
             No title beside it: the welcome screen carries the title, every other scene has its own heading. */}
-        {/* voting, result and leaderboard: organisers on the left beside the event title, IIPH Gandhinagar and ACIES in the right corner */}
-        {['voting', 'reveal', 'board'].includes(shown?.kind) ? <>
+        {/* voting, result, leaderboard and winners: organisers on the left beside the event title, IIPH Gandhinagar and ACIES in the right corner */}
+        {['voting', 'reveal', 'board', 'winners'].includes(shown?.kind) ? <>
           <div className="scr-brand"><Credits labels={false} replay={shown.key} only={LEFT_LOGOS} />
             <div className="scr-title"><strong>{ev?.title}</strong><span>{ev?.subtitle}</span></div></div>
           <Credits labels={false} replay={shown.key} only={RIGHT_LOGOS} className="right" />
@@ -179,6 +181,7 @@ function Pitch({ t, order, total }) {
 function Voting({ t, left, judges, QR }) {
   const avg = Math.round(t.avg_score * 10) / 10;
   const closed = left <= 0;
+  const real = closed && t.avg_score != null; // the server sends the real average only after voting closes
   // added time can push `left` past 60: the ring then refills to full and drains from there
   const peak = useRef(60);
   if (left > peak.current) peak.current = left;
@@ -207,9 +210,9 @@ function Voting({ t, left, judges, QR }) {
         <SplitText key={t.name} text={t.name} tag="h1" className="s-team" textAlign="left" delay={30} duration={0.6} />
         <div className="bars">
           <div className="bar score"><span>Average</span><div className="trk">{/* while voting is open the bar drifts at random so nobody can read the real average and be swayed by it */}
-            {closed ? <div className="fill" style={{ width: avg * 10 + '%' }} />
+            {real ? <div className="fill" style={{ width: avg * 10 + '%' }} />
               : <div className="fill" style={{ width: walk.w + '%', transition: `width ${walk.ms}ms ease-in-out` }} />}</div>
-            <div className="val">{closed ? <Live value={avg} /> : '?'}<small>out of 10</small></div></div>
+            <div className="val">{real ? <Live value={avg} /> : '?'}<small>out of 10</small></div></div>
         </div>
         <div className="counts">
           <div><b><Live value={t.votes} /></b><span>audience votes</span></div>
@@ -314,7 +317,7 @@ function Board({ teams }) {
           <li key={x.id} className={i === 0 ? 'first' : ''}>
             <span className="rank">{i + 1}</span><span className="name">{x.name}</span>
             <span className="n">{fmt(x.jury_pct)}</span><span className="n">{fmt(x.audience_pct)}</span>
-            <span className="n fin">{fmt(x.final)}</span>
+            <span className="n fin">{fmtFinal(x.final)}</span>
           </li>
         ))}
       </ol>
@@ -362,7 +365,7 @@ function Winners({ teams, sound }) {
             <div key={top[i].id} className={'pod ' + PLACE_CLS[i]}>
               <p className="pod-place">{PLACES[i]}</p>
               <p className="pod-name">{top[i].name}</p>
-              <div className="pod-block"><b>{fmt(top[i].final)}</b><span>final score</span></div>
+              <div className="pod-block"><b>{fmtFinal(top[i].final)}</b><span>final score</span></div>
             </div>
           ))}
         </div>

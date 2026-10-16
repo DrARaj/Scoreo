@@ -267,10 +267,10 @@ language sql stable security definer set search_path = app, pg_temp as $$
       'opened_at', t.opened_at, 'closes_at', t.closes_at, 'revealed', t.revealed,
       'open', t.opened_at is not null and now() < t.closes_at,
       'votes', (select count(*) from audience_votes v where v.team_id = t.id),
-      -- live average and how many gave each score 0–10, for the big screen (deliberately public while voting)
-      'avg_score', (select round(coalesce(avg(score), 0), 2) from audience_votes v where v.team_id = t.id),
-      'dist', (select jsonb_agg((select count(*) from audience_votes v where v.team_id = t.id and v.score = n) order by n)
-               from generate_series(0, 10) n),
+      -- the real average only once voting has closed: while it is open nobody (projector or phone) may see it.
+      -- Every phone polls this about once a second while voting, so it stays cheap.
+      'avg_score', case when t.opened_at is not null and now() >= t.closes_at
+                   then (select round(coalesce(avg(score), 0), 2) from audience_votes v where v.team_id = t.id) end,
       'jury_done', (select count(*) from jury_scores s where s.team_id = t.id),
       'my_vote', (select v.score from audience_votes v
                   where v.team_id = t.id and v.device_id = _device)) end)

@@ -61,8 +61,8 @@ test('one 0–10 score per device, locked', async () => {
   assert.equal(await rpc('cast_vote', teamA, dev(), 4), 'ok');
   const live = (await rpc('get_state', null)).team;
   assert.equal(live.votes, 3);
-  assert.equal(+live.avg_score, 7, 'live average for the big screen');
-  assert.deepEqual(live.dist, [0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0], 'how many gave each score');
+  assert.equal(live.avg_score, null, 'the real average stays hidden while voting is open');
+  assert.equal(live.dist, undefined, 'no score spread either');
 });
 
 test('cannot vote for a team that is not current', async () => {
