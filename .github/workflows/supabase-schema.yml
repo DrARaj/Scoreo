@@ -1,0 +1,29 @@
+# Re-runs supabase/schema.sql on the online database whenever it changes on master (replaces pasting it into the
+# Supabase SQL Editor). The file is safe to re-run: it never deletes data or resets the password.
+# Needs the repository secret SUPABASE_DB_URL: Supabase → Connect → "Session pooler" connection string, with the
+# database password filled in. (The "Direct connection" string needs IPv6, which GitHub's machines don't have.)
+# Also runnable by hand: Actions → Supabase schema → Run workflow.
+name: Supabase schema
+
+on:
+  push:
+    branches: [master]
+    paths: ['supabase/schema.sql']
+  workflow_dispatch:
+
+concurrency: supabase-schema
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply supabase/schema.sql
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then echo "::error::Add the SUPABASE_DB_URL repository secret first (see the top of this file)."; exit 1; fi
+          command -v psql >/dev/null || { sudo apt-get update -q && sudo apt-get install -yq postgresql-client; }
+          # one transaction: the database gets the whole file or nothing
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 --single-transaction -q -f supabase/schema.sql
+          echo "schema.sql applied."

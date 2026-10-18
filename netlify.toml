@@ -1,0 +1,8 @@
+# Netlify builds and publishes the site from GitHub on every push to master (site → Link repository).
+# Vite 8 needs Node 20.19+ or 22.12+; "22" means the newest Node 22.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
