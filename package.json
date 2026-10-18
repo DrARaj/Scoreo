@@ -16,7 +16,7 @@
     "resume": "node local/server.mjs --resume"
   },
   "keywords": [],
-  "author": "Dr Ankit Raj <rajankit9470@gmail.com>",
+  "author": "Dr Ankit Raj",
   "license": "UNLICENSED",
   "private": true,
   "type": "module",
