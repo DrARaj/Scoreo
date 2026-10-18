@@ -17,5 +17,6 @@
   background-clip: text;
   filter: blur(0.14em);
   pointer-events: none;
+  -webkit-user-select: none;
   user-select: none;
 }
