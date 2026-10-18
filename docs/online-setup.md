@@ -7,11 +7,11 @@ You need: a Supabase account and a Netlify account (both free), and this folder 
 
 ## 1. Create the database
 
-1. Sign in at [supabase.com](https://supabase.com) → **New project**. Note the database password it asks for
-   (that is Supabase's, not Pitch Poll's).
-2. Open `supabase/schema.sql`. Find the line marked `CHANGE THIS PASSWORD` and replace `change-me` with the host
-   password you want for the event.
-3. In Supabase → **SQL Editor**, paste the whole file and press **Run**.
+1. Sign in at [supabase.com](https://supabase.com) → **New project**. It asks for a database password: that one is
+   Supabase's own. Keep it private; it never goes into Pitch Poll.
+2. In Supabase → **SQL Editor**, paste the whole of `supabase/schema.sql` **unchanged** and press **Run**.
+   Pitch Poll's host password starts as `change-me`. You change it in step 5, so your real password never sits in a
+   file or in git.
 
 The file is safe to run again later: it only adds what a newer version needs and never deletes data or resets the
 password. Re-run it after every Pitch Poll update, so the online database matches the laptop.
@@ -44,8 +44,10 @@ To update the site later: change the code, run `npm run build`, and drag `dist` 
 From this folder:
 
 ```
-node tests/load.mjs https://abcdefgh.supabase.co <publishable-key> <host-password> 600 60
+node tests/load.mjs https://abcdefgh.supabase.co <publishable-key> change-me 600 60
 ```
+
+(`change-me` is still the host password at this point. If you already changed it, use the new one.)
 
 It must print `LOAD TEST PASSED`. Use your expected audience, including Zoom viewers, plus a margin. Afterwards,
 in the host panel, press **Start new event** (it archives the test votes and clears them), then delete the team
@@ -53,8 +55,10 @@ called "Load test". (A team that still has votes can't be deleted, hence this or
 
 ## 5. Set up the event
 
-Open `https://….netlify.app/host.html` and log in. Fill in the event settings, **Teams** and **Jury**, then
-**Print jury cards**. The cards keep working because the online address never changes.
+Open `https://….netlify.app/host.html` and log in with `change-me`. **First**, open **New event and archives** and
+change the host password (8+ characters, a new one you choose; not your Supabase password). Then fill in the event
+settings, **Teams** and **Jury**, and **Print jury cards**. The cards keep working because the online address never
+changes.
 
 Next: [run the event](event-day.md), with a laptop as a live backup.
 
