@@ -10,7 +10,13 @@ export async function rpc(fn, args = {}) {
   const headers = { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' };
   // legacy anon keys are JWTs and also go in Authorization; publishable keys must not
   if (SUPABASE_KEY.startsWith('eyJ')) headers.Authorization = 'Bearer ' + SUPABASE_KEY;
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers, body: JSON.stringify(args) });
+  // 429 = the internet address (Cloudflare tunnel) was too busy and never passed the request on: safe to send again
+  let res;
+  for (let i = 0; ; i++) {
+    res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers, body: JSON.stringify(args) });
+    if (res.status !== 429 || i === 4) break;
+    await new Promise((r) => setTimeout(r, 300 + Math.random() * 700 * (i + 1)));
+  }
   const body = await res.json().catch(() => null);
   if (!res.ok) throw new Error((body && body.message) || `Server error ${res.status}`);
   return body;

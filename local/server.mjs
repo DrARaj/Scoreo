@@ -342,8 +342,8 @@ async function tunnelTick() {
   if (!publicUrl && was) say('\n  The internet address stopped working; getting a new one (the QR updates by itself). Phones on this wifi still work.');
 }
 
-// pages and scripts go out compressed, and the build's fingerprinted files are cached by the phone and by Cloudflare,
-// so 400 phones loading the page don't saturate the laptop's upload
+// pages and scripts go out compressed, and the build's fingerprinted files are cached by the phone (not by Cloudflare:
+// quick tunnels answer every request from this laptop, measured 2026-10-18; app/public/heal.js covers its 429s)
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
 const packed = new Map();
 function sendFile(req, res, file) {
