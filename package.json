@@ -16,8 +16,9 @@
     "resume": "node local/server.mjs --resume"
   },
   "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "author": "Dr Ankit Raj <rajankit9470@gmail.com>",
+  "license": "UNLICENSED",
+  "private": true,
   "type": "module",
   "devDependencies": {
     "@electric-sql/pglite": "0.5.8",

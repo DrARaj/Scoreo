@@ -1,0 +1,45 @@
+Pitch Poll: Proprietary Software Licence
+
+Copyright (c) 2026 Dr Ankit Raj <rajankit9470@gmail.com>. All rights reserved.
+
+1. Ownership
+   Pitch Poll, including its source code, database schema, build output, tests,
+   documentation, designs and the "Pitch Poll" name (together, the "Software"), is
+   the property of Dr Ankit Raj (the "Owner") and is protected by copyright law.
+
+2. No licence without permission
+   No right to use, copy, modify, merge, publish, distribute, sublicense, sell,
+   host for others, or create derivative works of the Software is granted, except
+   by the Owner's prior written permission. Any permission given covers only the
+   people, purpose and period stated in it, and cannot be transferred.
+
+3. Restrictions
+   Unless the Owner has agreed otherwise in writing, you may not:
+   a. copy or redistribute the Software, in whole or in part, in source or built form;
+   b. remove or alter this licence, copyright notices or attributions;
+   c. reverse engineer the built Software, except where the law allows it despite
+      this restriction;
+   d. use the Software, or any part of it, to build a competing product or service.
+
+4. Third-party components
+   The Software includes components owned by others (open-source libraries, fonts,
+   sounds and the logos of the organisations credited on screen). They are listed in
+   NOTICE.md and remain under their own licences and ownership. Nothing in this
+   licence restricts rights those licences give you, and this licence grants no
+   rights in any third-party name, logo or trademark.
+
+5. No warranty
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+   INCLUDING THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+   NON-INFRINGEMENT.
+
+6. Limitation of liability
+   TO THE FULLEST EXTENT ALLOWED BY LAW, THE OWNER IS NOT LIABLE FOR ANY CLAIM, DAMAGES
+   OR OTHER LIABILITY ARISING FROM OR IN CONNECTION WITH THE SOFTWARE OR ITS USE,
+   INCLUDING LOST DATA, LOST VOTES OR EVENT DISRUPTION.
+
+7. Termination
+   Any permission granted under section 2 ends automatically if its terms or this
+   licence are breached. On termination, stop using the Software and delete all copies.
+
+For permission to use the Software, contact Dr Ankit Raj <rajankit9470@gmail.com>.
