@@ -133,7 +133,7 @@ drop function if exists public.cast_vote(int, uuid, boolean);
 -- Only app.new_session (archives first, then wipes) sets the bypass flag.
 
 create or replace function app.forbid_change() returns trigger
-language plpgsql as $$
+language plpgsql set search_path = app, pg_temp as $$
 begin
   if coalesce(current_setting('app.allow_wipe', true), '') <> 'on' then
     raise exception 'votes are final and cannot be changed';
@@ -149,7 +149,7 @@ create trigger jury_scores_final before update or delete on app.jury_scores
   for each row execute function app.forbid_change();
 
 create or replace function app.forbid_archive_change() returns trigger
-language plpgsql as $$
+language plpgsql set search_path = app, pg_temp as $$
 begin
   raise exception 'archives are permanent and cannot be changed';
 end $$;
@@ -726,7 +726,10 @@ language sql stable security definer set search_path = app, pg_temp as $$
 $$;
 
 -- ---------- permissions ----------------------------------------------
+-- Browsers call these with the publishable key (role anon). Nobody signs in, so the signed-in role gets nothing
+-- (Supabase grants it new functions by default, hence the explicit revoke).
 revoke all on all functions in schema public from public;
+revoke all on all functions in schema public from authenticated;
 grant execute on function
   public.get_state(uuid), public.cast_vote(int, uuid, int),
   public.jury_get(text), public.jury_submit(text, int, jsonb),
@@ -740,4 +743,4 @@ grant execute on function
   public.admin_reset_all(text, text), public.admin_list_archives(text), public.admin_get_archive(text, bigint),
   public.admin_export(text, boolean),
   public.admin_set_sound(text, jsonb), public.admin_set_custom_sound(text, text, text, text), public.get_custom_sound(text)
-to anon, authenticated;
+to anon;

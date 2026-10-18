@@ -38,6 +38,11 @@ test('anon cannot touch tables directly', async () => {
   } finally { await db.exec('reset role'); }
 });
 
+test('only the publishable-key role (anon) may call the API; the signed-in role gets nothing', async () => {
+  await db.exec('set role authenticated');
+  try { await rejects(db.query('select public.get_state(null)'), /permission denied/); } finally { await db.exec('reset role'); }
+});
+
 test('wrong host password is refused', async () => {
   await rejects(rpc('admin_open_voting', 'nope', teamA, 60), /wrong host password/);
   await rejects(rpc('admin_get', ''), /wrong host password/);
