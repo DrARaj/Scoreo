@@ -258,3 +258,36 @@ test('the winners screen can be shown; unknown screens are refused', async () =>
   await rpc('admin_reset_all', P, 'RESET');
   assert.equal((await rpc('get_state', null)).event.winners_shown, false, 'a new event shows the QR again');
 });
+
+// Laptop backup: admin_export on the online database, app.import_state on the laptop's (local/server.mjs --mirror).
+test('the laptop backup copy carries the whole event: cards, votes, scores, password, sounds', async () => {
+  await rejects(rpc('admin_export', 'nope', false), /wrong host password/);
+  await db.exec('set role anon');
+  try { await rejects(db.query(`select app.import_state('{}')`), /permission denied/); } finally { await db.exec('reset role'); }
+
+  const d = dev();
+  await rpc('admin_open_voting', P, teamB, 60);
+  await rpc('cast_vote', teamB, d, 9);
+  await rpc('admin_set_custom_sound', P, 'gong', 'audio/ogg', Buffer.from('gong').toString('base64'));
+  const src = await rpc('admin_export', P, true);
+  assert.equal(src.sounds.length, 1);
+  assert.equal((await rpc('admin_export', P, false)).sounds, null, 'sound files only when asked');
+
+  const lap = new PGlite();
+  await lap.exec(`create role anon nologin; create role authenticated nologin;`);
+  await lap.exec(readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'));
+  const call = async (fn, ...a) => (await lap.query(`select public.${fn}(${a.map((_, i) => `$${i + 1}`).join(',')}) as v`, a)).rows[0].v;
+  await lap.query('select app.import_state($1)', [src]);
+  await lap.query('select app.import_state($1)', [src]); // applied again every few seconds: same result, nothing doubled
+
+  const a = await call('admin_get', P), b = await rpc('admin_get', P);
+  assert.deepEqual(a.jurors, b.jurors, 'same judges and card codes: printed jury cards work on the laptop');
+  assert.deepEqual(a.team_rows, b.team_rows, 'same teams, timers, votes and judge counts');
+  assert.equal((await call('get_state', d)).team.my_vote, 9, 'a vote cast online is there');
+  assert.equal((await call('jury_get', b.jurors[0].token)).juror, b.jurors[0].name);
+  assert.deepEqual(await call('get_custom_sound', 'gong'), await rpc('get_custom_sound', 'gong'));
+  const nt = await call('admin_save_team', P, null, 'Added after takeover', '', null);
+  assert.ok(nt > Math.max(...b.team_rows.map((t) => t.id)), 'new ids continue after the copied ones');
+  await rejects(lap.query('delete from app.audience_votes'), /votes are final/);
+  await rpc('admin_set_custom_sound', P, 'gong', null, null);
+});

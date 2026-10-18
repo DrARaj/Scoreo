@@ -2,7 +2,8 @@
 //
 //   Start Pitch Poll.bat     → node local/server.mjs --fresh    archive the last session, start a clean one
 //   Resume Last Session.bat  → node local/server.mjs --resume   carry on after a crash / power cut
-//   tests                    → node local/server.mjs --memory   nothing written to disk
+//   Start Backup Laptop.bat  → node local/server.mjs --fresh --mirror   copy the online site every 5 s, ready to take over
+//   tests                   → node local/server.mjs --memory   nothing written to disk
 //
 // Every session gets a folder in Documents\Pitch Poll Archive\ that is re-saved every 30 s (CSV + JSON). When the next session
 // starts, the folder also receives a full copy of the database. Archives are never deleted by this program.
@@ -98,7 +99,8 @@ const latestArchiveWithDb = () => existsSync(archiveDir)
 let db;
 let queue = Promise.resolve();
 function serial(fn) { const p = queue.then(fn, fn); queue = p.catch(() => {}); return p; }
-const READS = new Set(['get_state', 'get_results', 'admin_get_ballots', 'jury_get', 'admin_get', 'admin_list_archives', 'admin_get_archive', 'get_custom_sound']);
+const READS = new Set(['get_state', 'get_results', 'admin_get_ballots', 'jury_get', 'admin_get', 'admin_list_archives', 'admin_get_archive', 'get_custom_sound', 'admin_export']);
+let mirroring = false; // copying the online site (see "backup of the online site")
 function rpc(fn, a) {
   if (!/^[a-z_]+$/.test(fn)) return Promise.reject(new Error('bad function'));
   const keys = Object.keys(a).filter((k) => /^_[a-z0-9_]+$/.test(k));
@@ -108,6 +110,8 @@ function rpc(fn, a) {
     let v;
     await db.exec('set role anon');
     try { v = (await db.query(sql, vals)).rows[0].v; } finally { await db.exec('reset role'); if (!READS.has(fn)) changed(); }
+    // a change that worked here ends the copying of the online site; inside the queue, so no copy can land after it
+    if (mirroring && !READS.has(fn)) takeOver(fn);
     // votes and jury scores are journalled to disk before the phone is told "recorded" (see "vote journal")
     if (fn === 'cast_vote' && v === 'ok') journal({ k: 'vote', team: a._team, device: a._device, score: a._score });
     if (fn === 'jury_submit' && v === 'ok') {
@@ -342,6 +346,96 @@ async function tunnelTick() {
   if (!publicUrl && was) say('\n  The internet address stopped working; getting a new one (the QR updates by itself). Phones on this wifi still work.');
 }
 
+// ---------- backup of the online site (--mirror, "Start Backup Laptop") ----------
+// The event runs on the online site (Netlify + Supabase); this laptop keeps a full copy, fetched every 5 s: teams, judges
+// with their card codes, every vote and score, the log and the password. If the online site goes down, the host simply
+// carries on here. The first change made on the laptop (a host action, a vote, a jury score) ends the copying, so
+// nothing done here is ever overwritten. The online address and key are read from app/public/config.js.
+const mirrorCfg = (() => { try { return readFileSync(join(ROOT, 'app', 'public', 'config.js'), 'utf8'); } catch { return ''; } })();
+const mirrorUrl = opt('mirror-url', (/SUPABASE_URL:\s*'([^']+)'/.exec(mirrorCfg) || [])[1] || '');
+const mirrorKey = opt('mirror-key', (/SUPABASE_KEY:\s*'([^']+)'/.exec(mirrorCfg) || [])[1] || '');
+const clock = (t) => (t ? new Date(t).toLocaleTimeString('en-GB') : 'never');
+let mirrorPass = '', lastCopy = '', soundsSig = null, copiedAt = 0, downSince = 0, pulling = false, lastWarn = '';
+const warnOnce = (m) => { if (m !== lastWarn) say(m); lastWarn = m; };
+async function pullOnline(sounds) {
+  const headers = { apikey: mirrorKey, 'Content-Type': 'application/json' };
+  if (mirrorKey.startsWith('eyJ')) headers.Authorization = 'Bearer ' + mirrorKey;
+  const r = await fetch(`${mirrorUrl}/rest/v1/rpc/admin_export`, { method: 'POST', headers,
+    body: JSON.stringify({ _pass: mirrorPass, _sounds: sounds }), signal: AbortSignal.timeout(sounds ? 60000 : 8000) });
+  const text = await r.text();
+  if (!r.ok) { let m = `error ${r.status}`; try { m = JSON.parse(text).message || m; } catch {} throw new Error(m); }
+  return text;
+}
+async function applyCopy(copy) {
+  try {
+    const applied = await serial(async () => { if (!mirroring) return false; await db.query('select app.import_state($1)', [copy]); return true; });
+    if (applied) changed();
+    return applied;
+  } catch (e) { // e.g. the online database runs an older supabase/schema.sql than this laptop
+    warnOnce(`\n  BACKUP: the copy could not be applied (${e.message}).\n  Re-run supabase/schema.sql in the Supabase SQL Editor so both sides have the same version.`);
+    return false;
+  }
+}
+async function mirrorTick() {
+  if (!mirroring || pulling) return;
+  pulling = true;
+  try {
+    const plain = await pullOnline(false), s = JSON.parse(plain);
+    if (plain !== lastCopy && await applyCopy(s)) lastCopy = plain;
+    if (s.sounds_sig !== soundsSig) { // sound files (megabytes) separately, so a slow download never holds up the votes
+      try { if (await applyCopy(JSON.parse(await pullOnline(true)))) soundsSig = s.sounds_sig; }
+      catch (e) { warnOnce(`\n  BACKUP: uploaded sound files not copied yet (${e.message}); trying again.`); }
+    }
+    if (!copiedAt) say(`\n  BACKUP: copying the online site every 5 s (${s.teams.length} teams, ${s.jurors.length} judges, ${s.votes.length} votes so far).`);
+    else if (downSince) say(`\n  BACKUP: the online site is answering again (${clock(Date.now())}). Copying continues.`);
+    copiedAt = Date.now(); downSince = 0;
+  } catch (e) {
+    if (/password/.test(e.message)) {
+      warnOnce(`\n  BACKUP STOPPED COPYING: the online host password was changed. This laptop holds its copy as of ${clock(copiedAt)}.\n` +
+               `  Close this window and double-click Start Backup Laptop again, then type the new password.`);
+    } else if (!downSince) {
+      downSince = Date.now();
+      say(`\n  BACKUP: the online site is not answering (${e.message}). This laptop holds its copy as of ${clock(copiedAt)}.\n` +
+          `  If the online site stays down: open the host panel on THIS laptop and carry on (password as online). Phones and\n` +
+          `  judges then need this laptop's address: the projector screen here shows the QR; repost the link in the Zoom chat.`);
+    }
+  } finally { pulling = false; }
+}
+function takeOver(fn) {
+  mirroring = false;
+  const note = `copy of the online site as of ${clock(copiedAt)}; first change here: ${fn}`;
+  say(`\n  THE LAPTOP HAS TAKEN OVER (${note}).\n  It no longer copies the online site, so nothing done here is overwritten.`);
+  serial(() => db.query(`select app.log('laptop_took_over', $1)`, [note])).catch((e) => console.error('log failed:', e.message));
+}
+async function startMirror() {
+  if (!/^https?:\/\//.test(mirrorUrl) || mirrorUrl.includes('YOUR-PROJECT')) {
+    say('\n  BACKUP NOT STARTED: the online address is not filled in (app/public/config.js, see docs/online-setup.md).');
+    return;
+  }
+  mirrorPass = process.env.PP_HOST_PASS || '';
+  if (!mirrorPass && !process.stdin.isTTY) {
+    say('\n  BACKUP NOT STARTED: no window to type the online host password in (start it with Start Backup Laptop).');
+    return;
+  }
+  const { createInterface } = await import('node:readline/promises');
+  for (;;) {
+    if (!mirrorPass) {
+      const rl = createInterface({ input: process.stdin, output: process.stdout });
+      mirrorPass = (await rl.question('\n  Host password of the online site (to copy it as a backup): ')).trim();
+      rl.close();
+    }
+    try { await pullOnline(false); break; }
+    catch (e) {
+      if (!/password/.test(e.message)) { say(`  Could not reach the online site yet (${e.message}); will keep trying.`); break; }
+      say('  That password was refused by the online site.'); mirrorPass = '';
+      if (process.env.PP_HOST_PASS) process.exit(1);
+    }
+  }
+  mirroring = true;
+  await mirrorTick(); // the first copy is in place before the laptop answers anyone
+  setInterval(mirrorTick, 5000);
+}
+
 // pages and scripts go out compressed, and the build's fingerprinted files are cached by the phone (not by Cloudflare:
 // quick tunnels answer every request from this laptop, measured 2026-10-18; app/public/heal.js covers its 429s)
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
@@ -436,6 +530,7 @@ server.on('error', (e) => {
   if (!memory && !flag('no-browser')) exec(`start "" "${base}host.html"`);
   setTimeout(() => process.exit(0), 3000);
 });
+if (flag('mirror')) await startMirror();
 server.listen(port, '0.0.0.0', () => {
   say(`
 ==============================================================

@@ -248,6 +248,33 @@ begin
   return aid;
 end $$;
 
+-- Replace this database's event with a copy made by public.admin_export. The laptop backup (local/server.mjs --mirror)
+-- does this every few seconds while the online site runs, so it can take over with every team, judge card, vote and
+-- score in place. Private: only the laptop server calls it, never a browser. Archives are left alone.
+create or replace function app.import_state(_s jsonb) returns void
+language plpgsql security definer set search_path = app, pg_temp as $$
+begin
+  perform set_config('app.allow_wipe', 'on', true);
+  delete from audience_votes;
+  delete from jury_scores;
+  perform set_config('app.allow_wipe', 'off', true);
+  delete from teams; delete from jurors; delete from audit_log; delete from event;
+  insert into event select * from jsonb_populate_record(null::event, _s -> 'event');
+  insert into teams select * from jsonb_populate_recordset(null::teams, _s -> 'teams');
+  insert into jurors select * from jsonb_populate_recordset(null::jurors, _s -> 'jurors');
+  insert into audience_votes select * from jsonb_populate_recordset(null::audience_votes, _s -> 'votes');
+  insert into jury_scores select * from jsonb_populate_recordset(null::jury_scores, _s -> 'scores');
+  insert into audit_log select * from jsonb_populate_recordset(null::audit_log, _s -> 'log');
+  -- new teams, judges and log lines added after a takeover continue after the copied ones
+  perform setval(pg_get_serial_sequence('app.teams', 'id'), coalesce((select max(id) from teams), 0) + 1, false);
+  perform setval(pg_get_serial_sequence('app.jurors', 'id'), coalesce((select max(id) from jurors), 0) + 1, false);
+  perform setval(pg_get_serial_sequence('app.audit_log', 'id'), coalesce((select max(id) from audit_log), 0) + 1, false);
+  if jsonb_typeof(_s -> 'sounds') = 'array' then
+    delete from custom_sounds;
+    insert into custom_sounds select * from jsonb_populate_recordset(null::custom_sounds, _s -> 'sounds');
+  end if;
+end $$;
+
 revoke all on all functions in schema app from public;
 
 -- =====================================================================
@@ -641,6 +668,24 @@ begin
   return (select snapshot || jsonb_build_object('id', id, 'archived_at', at, 'label', label) from archive where id = _id);
 end $$;
 
+-- Full copy of the running event for the laptop backup (see app.import_state): teams, judges with their card codes,
+-- every vote and score, the log and the password hash. Custom sound files (up to megabytes) only when asked: the copy
+-- carries their signature, and the laptop fetches them again only when it changes.
+create or replace function public.admin_export(_pass text, _sounds boolean default false) returns jsonb
+language plpgsql stable security definer set search_path = app, pg_temp as $$
+begin
+  perform require_host(_pass);
+  return jsonb_build_object(
+    'event', (select to_jsonb(e) from event e),
+    'teams', coalesce((select jsonb_agg(to_jsonb(t) order by t.id) from teams t), '[]'),
+    'jurors', coalesce((select jsonb_agg(to_jsonb(j) order by j.id) from jurors j), '[]'),
+    'votes', coalesce((select jsonb_agg(to_jsonb(v) order by v.team_id, v.device_id) from audience_votes v), '[]'),
+    'scores', coalesce((select jsonb_agg(to_jsonb(s) order by s.team_id, s.juror_id) from jury_scores s), '[]'),
+    'log', coalesce((select jsonb_agg(to_jsonb(l) order by l.id) from audit_log l), '[]'),
+    'sounds_sig', coalesce((select md5(string_agg(moment || mime || md5(b64), ',' order by moment)) from custom_sounds), ''),
+    'sounds', case when _sounds then coalesce((select jsonb_agg(to_jsonb(c) order by c.moment) from custom_sounds c), '[]') end);
+end $$;
+
 -- ---------- sound ------------------------------------------------------
 create or replace function public.admin_set_sound(_pass text, _sound jsonb) returns void
 language plpgsql security definer set search_path = app, pg_temp as $$
@@ -693,5 +738,6 @@ grant execute on function
   public.admin_set_screen(text, text, int), public.admin_open_voting(text, int, int),
   public.admin_extend(text, int), public.admin_close_now(text), public.admin_reveal(text),
   public.admin_reset_all(text, text), public.admin_list_archives(text), public.admin_get_archive(text, bigint),
+  public.admin_export(text, boolean),
   public.admin_set_sound(text, jsonb), public.admin_set_custom_sound(text, text, text, text), public.get_custom_sound(text)
 to anon, authenticated;
