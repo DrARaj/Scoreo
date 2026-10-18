@@ -37,7 +37,8 @@ password. Re-run it after every Pitch Poll update, so the online database matche
 Go to [app.netlify.com/drop](https://app.netlify.com/drop) and drag the `dist` folder onto the page. Netlify gives
 the site a permanent `https://….netlify.app` address. It also applies the security headers in `dist/_headers`.
 
-To update the site later: change the code, run `npm run build`, and drag `dist` onto the same Netlify site.
+To update the site later, see [Automatic updates from GitHub](#automatic-updates-from-github) (or, without GitHub,
+run `npm run build` and drag `dist` onto the site's **Deploys** page).
 
 ## 4. Prove it holds 500 phones
 
@@ -61,6 +62,27 @@ settings, **Teams** and **Jury**, and **Print jury cards**. The cards keep worki
 changes.
 
 Next: [run the event](event-day.md), with a laptop as a live backup.
+
+## Automatic updates from GitHub
+
+The code lives in a private GitHub repo (`DrARaj/pitch-poll`). After the one-time setup below, `git push` to
+`master` is all it takes:
+
+- **Website:** Netlify builds and publishes it (`netlify.toml`), at the same address.
+- **Database:** when `supabase/schema.sql` changed, a GitHub Action re-runs it on Supabase
+  (`.github/workflows/supabase-schema.yml`). It's safe to re-run; it keeps the password and data.
+
+One-time setup:
+1. **Netlify:** your site → **Project configuration → Build & deploy → Link repository** → GitHub →
+   `DrARaj/pitch-poll`, branch `master`. The build settings come from `netlify.toml`.
+2. **Supabase secret:** Supabase → **Connect** → copy the **Session pooler** connection string (not "Direct
+   connection": that needs IPv6, which GitHub's machines don't have) and put your database password in it.
+   GitHub → the repo → **Settings → Secrets and variables → Actions → New repository secret**, name
+   `SUPABASE_DB_URL`, paste it. It stays encrypted in GitHub; never put it in a file.
+3. Test it: GitHub → **Actions → Supabase schema → Run workflow**. It should finish green.
+
+**Don't push during the event:** every push republishes the site, and a changed `schema.sql` updates the live
+database.
 
 ## Good to know
 
