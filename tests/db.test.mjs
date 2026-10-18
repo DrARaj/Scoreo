@@ -259,6 +259,17 @@ test('the winners screen can be shown; unknown screens are refused', async () =>
   assert.equal((await rpc('get_state', null)).event.winners_shown, false, 'a new event shows the QR again');
 });
 
+// Supabase runs every API call with pg_safeupdate, which refuses any UPDATE or DELETE without a WHERE clause, even
+// inside these functions (2026-10-18: every screen button failed online with "UPDATE requires a WHERE clause").
+// PGlite has no such check, so this test reads the schema file for it.
+test('every UPDATE and DELETE has a WHERE clause (Supabase refuses them otherwise)', () => {
+  const src = readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8').replace(/--.*$/gm, '');
+  const bad = src.split(';').map((st) => st.replace(/\s+/g, ' ').trim())
+    .map((st) => st.slice(Math.max(st.search(/\bupdate [\w.]+ set\b/i), st.search(/\bdelete from [\w.]+/i))))
+    .filter((st) => /^(update [\w.]+ set|delete from)\b/i.test(st) && !/\bwhere\b/i.test(st));
+  assert.deepEqual(bad, []);
+});
+
 // Laptop backup: admin_export on the online database, app.import_state on the laptop's (local/server.mjs --mirror).
 test('the laptop backup copy carries the whole event: cards, votes, scores, password, sounds', async () => {
   await rejects(rpc('admin_export', 'nope', false), /wrong host password/);

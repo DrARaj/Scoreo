@@ -237,12 +237,12 @@ begin
     insert into archive (label, votes, scores, snapshot) values (_label, nv, nj, snapshot()) returning id into aid;
   end if;
   perform set_config('app.allow_wipe', 'on', true);
-  delete from audience_votes;
-  delete from jury_scores;
+  delete from audience_votes where true;
+  delete from jury_scores where true;
   perform set_config('app.allow_wipe', 'off', true);
-  update teams set opened_at = null, closes_at = null, revealed = false;
-  update event set current_team = null, screen = 'idle', winners_shown = false;
-  delete from audit_log;  -- it is inside the archive
+  update teams set opened_at = null, closes_at = null, revealed = false where true;
+  update event set current_team = null, screen = 'idle', winners_shown = false where id = 1;
+  delete from audit_log where true;  -- it is inside the archive
   perform log('new_session', case when aid is null then 'started (nothing to archive)'
     else 'previous session saved as archive #' || aid || ' (' || nv || ' audience votes, ' || nj || ' jury scores)' end);
   return aid;
@@ -255,10 +255,10 @@ create or replace function app.import_state(_s jsonb) returns void
 language plpgsql security definer set search_path = app, pg_temp as $$
 begin
   perform set_config('app.allow_wipe', 'on', true);
-  delete from audience_votes;
-  delete from jury_scores;
+  delete from audience_votes where true;
+  delete from jury_scores where true;
   perform set_config('app.allow_wipe', 'off', true);
-  delete from teams; delete from jurors; delete from audit_log; delete from event;
+  delete from teams where true; delete from jurors where true; delete from audit_log where true; delete from event where true;
   insert into event select * from jsonb_populate_record(null::event, _s -> 'event');
   insert into teams select * from jsonb_populate_recordset(null::teams, _s -> 'teams');
   insert into jurors select * from jsonb_populate_recordset(null::jurors, _s -> 'jurors');
@@ -270,7 +270,7 @@ begin
   perform setval(pg_get_serial_sequence('app.jurors', 'id'), coalesce((select max(id) from jurors), 0) + 1, false);
   perform setval(pg_get_serial_sequence('app.audit_log', 'id'), coalesce((select max(id) from audit_log), 0) + 1, false);
   if jsonb_typeof(_s -> 'sounds') = 'array' then
-    delete from custom_sounds;
+    delete from custom_sounds where true;
     insert into custom_sounds select * from jsonb_populate_recordset(null::custom_sounds, _s -> 'sounds');
   end if;
 end $$;
@@ -484,7 +484,7 @@ begin
     color_primary = coalesce(nullif(btrim(_color_primary), ''), color_primary),
     color_accent = coalesce(nullif(btrim(_color_accent), ''), color_accent),
     jury_weight = _jury_weight,
-    criteria = _criteria;
+    criteria = _criteria where id = 1;
 end $$;
 
 create or replace function public.admin_change_password(_pass text, _new text) returns void
@@ -492,7 +492,7 @@ language plpgsql security definer set search_path = app, pg_temp as $$
 begin
   perform require_host(_pass);
   if length(coalesce(_new, '')) < 8 then raise exception 'new password needs 8+ characters'; end if;
-  update event set host_hash = encode(sha256(convert_to(_new, 'UTF8')), 'hex');
+  update event set host_hash = encode(sha256(convert_to(_new, 'UTF8')), 'hex') where id = 1;
   perform log('password_changed');
 end $$;
 
@@ -577,7 +577,7 @@ begin
     update teams set closes_at = now() where closes_at > now();
   end if;
   update event set screen = _screen, current_team = coalesce(_team, current_team),
-                   winners_shown = winners_shown or _screen = 'winners';
+                   winners_shown = winners_shown or _screen = 'winners' where id = 1;
   perform log('screen', _screen || coalesce(' · ' || team_label(_team), ''));
 end $$;
 
@@ -595,7 +595,7 @@ begin
   update teams set opened_at = coalesce(opened_at, now()),
                    closes_at = now() + make_interval(secs => _seconds)
    where id = _team;
-  update event set current_team = _team, screen = 'voting';
+  update event set current_team = _team, screen = 'voting' where id = 1;
   perform log(case when t.opened_at is null then 'voting_opened' else 'voting_reopened' end,
               t.name || ' · ' || _seconds || ' s');
 end $$;
@@ -611,7 +611,7 @@ begin
   if coalesce(_seconds, 0) not between 5 and 600 then raise exception 'extend by 5–600 s'; end if;
   update teams set closes_at = greatest(closes_at, now()) + make_interval(secs => _seconds)
    where id = t.id;
-  update event set screen = 'voting';
+  update event set screen = 'voting' where id = 1;
   perform log('voting_extended', t.name || ' +' || _seconds || ' s');
 end $$;
 
@@ -641,7 +641,7 @@ begin
       (select votes || ' votes, average ' || avg_score || '/10 · jury ' || jury_pct || '% (' || jurors_scored ||
               ' judges) · final ' || final from team_stats() where team_id = t.id));
   end if;
-  update event set screen = 'reveal';
+  update event set screen = 'reveal' where id = 1;
 end $$;
 
 -- "Start new event": archives the current session (permanently), then clears votes, scores and the log.
@@ -699,7 +699,7 @@ begin
   for k, c in select key, value from jsonb_each_text(coalesce(_sound -> 'picks', '{}')) loop
     if c not in ('gen', 'rec', 'custom', 'off') then raise exception 'sound for % must be gen, rec, custom or off', k; end if;
   end loop;
-  update event set sound = jsonb_build_object('enabled', _sound -> 'enabled', 'volume', v, 'picks', coalesce(_sound -> 'picks', '{}'));
+  update event set sound = jsonb_build_object('enabled', _sound -> 'enabled', 'volume', v, 'picks', coalesce(_sound -> 'picks', '{}')) where id = 1;
 end $$;
 
 -- Upload (or with _b64 = null, remove) a custom sound for one moment. Max ~3 MB of audio.
