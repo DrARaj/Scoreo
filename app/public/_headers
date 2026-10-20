@@ -1,7 +1,8 @@
 # Security headers for the online site (Netlify reads this file; other hosts ignore it).
-# Same policy as local/server.mjs, plus the Supabase API in connect-src.
+# Same policy as local/server.mjs, plus the Supabase API in connect-src and HSTS (the online site is https only).
 /*
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://*.supabase.co; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
+  Strict-Transport-Security: max-age=31536000

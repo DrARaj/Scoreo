@@ -13,6 +13,10 @@ on:
 
 concurrency: supabase-schema
 
+# the job only reads the repo; the database secret is the one thing it needs
+permissions:
+  contents: read
+
 jobs:
   apply:
     runs-on: ubuntu-latest
