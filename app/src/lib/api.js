@@ -89,9 +89,13 @@ export function useNow(ms = 250) {
   return now();
 }
 
+// ACIES logo in the centre; level H (30% recovery) keeps it scannable with ~6% of the code covered
 export function qrSvg(text) {
-  const q = qrcode(0, 'M'); q.addData(text); q.make();
-  return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  const q = qrcode(0, 'H'); q.addData(text); q.make();
+  const full = (q.getModuleCount() + 4) * 4, box = Math.round(q.getModuleCount() * 4 * 0.24), at = (full - box) / 2, pad = box * 0.12;
+  return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }).replace('</svg>',
+    `<rect x="${at}" y="${at}" width="${box}" height="${box}" rx="${box * 0.18}" fill="#fff"/>` +
+    `<image href="${pageUrl('brand/alpha.svg')}" x="${at + pad}" y="${at + pad}" width="${box - 2 * pad}" height="${box - 2 * pad}"/></svg>`);
 }
 export const pageUrl = (p = '') => new URL('./' + p, location.href).href;
 
