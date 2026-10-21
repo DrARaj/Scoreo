@@ -89,12 +89,14 @@ export function useNow(ms = 250) {
   return now();
 }
 
-// ACIES logo in the centre; level H (30% recovery) keeps it scannable with ~9% of the code covered
-export function qrSvg(text) {
+// ACIES logo in the centre, `logo` = share of the code's width; level H (30% recovery) keeps it scannable.
+// The tile is a whole, odd number of modules so its edges sit on the grid (no half-cut dots) and it is exactly centred.
+export function qrSvg(text, logo = 0.3) {
   const q = qrcode(0, 'H'); q.addData(text); q.make();
-  const full = q.getModuleCount() * 4 + 4, box = q.getModuleCount() * 4 * 0.3, at = (full - box) / 2, pad = box * 0.06; // margin: 2 is px, not modules
+  const n = q.getModuleCount(), k = 2 * Math.round((n * logo - 1) / 2) + 1;
+  const box = k * 4, at = 2 + (n - k) * 2, pad = 2; // cellSize 4; margin: 2 is px, not modules
   return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }).replace('</svg>',
-    `<rect x="${at}" y="${at}" width="${box}" height="${box}" rx="${box * 0.18}" fill="#fff"/>` +
+    `<rect x="${at}" y="${at}" width="${box}" height="${box}" rx="6" fill="#fff"/>` +
     `<image href="${pageUrl('brand/alpha.svg')}" x="${at + pad}" y="${at + pad}" width="${box - 2 * pad}" height="${box - 2 * pad}"/></svg>`);
 }
 export const pageUrl = (p = '') => new URL('./' + p, location.href).href;

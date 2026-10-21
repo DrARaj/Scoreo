@@ -32,7 +32,7 @@ export default function Screen() {
   useEffect(() => applyBrand(ev), [ev?.color_primary, ev?.color_accent]);
   const rt = t && results?.teams.find((x) => x.id === t.id);
   const url = usePublicBase();                    // internet address when available, so any phone can open it
-  const QR = useMemo(() => qrSvg(url), [url]);
+  const QR = useMemo(() => qrSvg(url, 0.4), [url]); // bigger logo: the projector QR is large and seen from afar
   useSecondBoundary(t?.closes_at); // re-render exactly when the countdown changes, so number, tick and lock land together
   const left = t ? secondsLeft(t.closes_at) : 0;
 
