@@ -83,13 +83,15 @@ export function Credits({ labels = true, names, replay, loop, only, className = 
       <div className="credits-core">
         {groups.map((g) => (
           <figure key={g.logos[0][0]} className={`cr-group ${g.cls ?? ''}`}>
-            {labels && g.role && <figcaption>{g.role}</figcaption>}
+            {/* an empty caption line on unlabelled groups keeps every logo row on the same level */}
+            {labels && <figcaption aria-hidden={!g.role || undefined}>{g.role ?? ' '}</figcaption>}
             <div className="cr-logos">
-              {g.logos.map(([src, alt, aspect, weight]) => (
-                <img key={src} src={src} alt={alt} style={{ height: (weight / Math.sqrt(aspect)).toFixed(3) + 'em' }} />
-              ))}
+              {g.logos.map(([src, alt, aspect, weight]) => {
+                const img = <img key={src} src={src} alt={alt} style={{ height: (weight / Math.sqrt(aspect)).toFixed(3) + 'em' }} />;
+                // the mark and its name are one lockup, centred on the row like every other logo
+                return names && g.name ? <span key={src} className="cr-lockup">{img}<span className="cr-name" aria-hidden="true">{g.name}</span></span> : img;
+              })}
             </div>
-            {names && g.name && <span className="cr-name" aria-hidden="true">{g.name}</span>}
           </figure>
         ))}
         <i className="sheen" aria-hidden="true" />

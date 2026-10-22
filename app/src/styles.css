@@ -62,7 +62,8 @@ a { color: var(--petrol); }
 .cr-group + .cr-group { border-left: 1px solid rgba(3,49,79,.12); }
 .cr-logos { display: flex; align-items: center; justify-content: space-between; gap: .3em; flex: 1; }
 .cr-logos img { display: block; width: auto; }
-.cr-name { font: 800 .2em/1 var(--sans); letter-spacing: .12em; color: var(--brand); text-align: center; margin-top: .3em; white-space: nowrap; }
+.cr-lockup { display: flex; flex-direction: column; align-items: center; }
+.cr-name { font: 800 .2em/1 var(--sans); letter-spacing: .12em; color: var(--brand); text-align: center; margin-top: .25em; white-space: nowrap; }
 .credits figcaption { font: 500 italic max(11px, .24em)/1.1 var(--serif); color: #8a5d2b; white-space: nowrap; }
 /* the gold glint, parked just off the left edge; GSAP sweeps it across */
 .sheen { position: absolute; top: -30%; bottom: -30%; left: -36%; width: 30%; pointer-events: none; transform: skewX(-18deg);
@@ -73,7 +74,8 @@ a { color: var(--petrol); }
   .mast .cr-group.org { flex: 1 0 100%; }
   .mast .cr-group:not(.org) { flex: 1; margin-top: .14em; padding-top: .14em; border-top: 1px solid rgba(3,49,79,.12); }
   .mast .cr-group.org + .cr-group { border-left: 0; }
-  .mast .cr-group:not(.org) .cr-logos { justify-content: flex-start; }
+  .mast .cr-group:not(.org) .cr-logos { justify-content: center; }
+  .mast .cr-group:not(.org) figcaption { display: none; } /* second row: nothing to level with */
 }
 .mast strong { display: block; font: 400 1.5rem/1.08 var(--display); }
 .mast span { display: block; margin-top: 2px; font: 500 italic .95rem/1.2 var(--serif); color: var(--cream); }
