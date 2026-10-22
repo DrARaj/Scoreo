@@ -3,7 +3,7 @@
 // the reveal RISES (upward = verdict); the leaderboard ARRIVES (scales down into place).
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { gsap } from 'gsap';
-import { configured, rpc, timed, usePoll, useNow, now, secondsLeft, qrSvg, usePublicBase, applyBrand } from '../lib/api.js';
+import { configured, rpc, timed, usePoll, useNow, now, secondsLeft, qrSvg, qrFrame, usePublicBase, applyBrand } from '../lib/api.js';
 import { Credits, Live, reduced } from '../ui.jsx';
 import { startWalk, stepWalk } from '../lib/walk.js';
 import SplitText from '../bits/SplitText.jsx';
@@ -32,7 +32,7 @@ export default function Screen() {
   useEffect(() => applyBrand(ev), [ev?.color_primary, ev?.color_accent]);
   const rt = t && results?.teams.find((x) => x.id === t.id);
   const url = usePublicBase();                    // internet address when available, so any phone can open it
-  const QR = useMemo(() => qrSvg(url, 0.4), [url]); // bigger logo: the projector QR is large and seen from afar
+  const QR = useMemo(() => qrSvg(url), [url]);
   useSecondBoundary(t?.closes_at); // re-render exactly when the countdown changes, so number, tick and lock land together
   const left = t ? secondsLeft(t.closes_at) : 0;
 
@@ -160,10 +160,10 @@ function Idle({ ev, url, QR }) {
         {ev.winners_shown && <p className="s-thanks">Thank you for joining us. Congratulations to every team.</p>}
       </div>
       {!ev.winners_shown && <div className="s-qr">
-        <StarBorder as="div" color="#e6c083" thickness={3} radius={20} stars={2} glow={1} sparkle backgroundColor="#ffffff" textColor="#03314f" style={{ padding: 0 }}>
-          <div className="qr" dangerouslySetInnerHTML={{ __html: QR }} />
+        <StarBorder as="div" color="#e6c083" thickness={3} radius={20} stars={2} glow={1} sparkle backgroundColor="#03314f" textColor="#ffffff" style={{ padding: 0 }}>
+          <div className="qr" dangerouslySetInnerHTML={{ __html: qrFrame(QR, 'Scan to vote') }} />
         </StarBorder>
-        <p>Scan to vote</p><small>{url}</small>
+        <small>{url}</small>
       </div>}
     </div>
   );

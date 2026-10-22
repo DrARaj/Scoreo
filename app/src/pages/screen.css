@@ -43,9 +43,8 @@
 .s-thanks { font: 700 4.4vmin/1.25 var(--sans); color: #fff; margin: 5vmin 0 0; text-align: center; text-wrap: balance; }
 .s-thanks::before { content: ''; display: block; width: 14vmin; height: 3px; margin: 0 auto 2.4vmin; background: var(--gold-grad); border-radius: 2px; } /* short gold rule above, centred */
 .s-qr { width: 44vmin; }
-.s-qr .qr { background: #fff; border-radius: 1.6vmin; line-height: 0; padding: 1.2vmin; }
-.s-qr p { text-align: center; margin: 1.6vmin 0 0; font: 400 4vmin var(--display); color: #fff; }
-.s-qr small { display: block; text-align: center; color: var(--cream); font-size: 1.9vmin; word-break: break-all; opacity: .8; }
+.s-qr .qr { line-height: 0; font: 800 3.6vmin var(--sans); } /* the navy frame (qrFrame) is sized in em from here */
+.s-qr small { display: block; margin-top: 1.4vmin; text-align: center; color: var(--cream); font-size: 1.9vmin; word-break: break-all; opacity: .8; }
 
 /* voting */
 .s-vote { display: grid; grid-template-columns: 1fr auto; gap: 6vmin; align-items: center; }

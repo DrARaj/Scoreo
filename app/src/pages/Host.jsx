@@ -1,7 +1,7 @@
 // Host control panel (laptop or phone). Everything here calls password-checked database functions.
 import { useEffect, useRef, useState } from 'react';
 import Lenis from 'lenis';
-import { configured, laptop, rpc, timed, usePoll, useNow, secondsLeft, isOpen, qrSvg, pageUrl, usePublicBase, applyBrand } from '../lib/api.js';
+import { configured, laptop, rpc, timed, usePoll, useNow, secondsLeft, isOpen, qrSvg, qrFrame, pageUrl, usePublicBase, applyBrand } from '../lib/api.js';
 import { Masthead, toast, Live, useEnter, Ring, reduced, CREDITS } from '../ui.jsx';
 import { MOMENTS, RECORDED, DEFAULT_PICKS, createDirector } from '../lib/showSound.js';
 import * as S from '../lib/sounds.js';
@@ -206,10 +206,12 @@ function Jurors({ data, act, bump }) {
     const logos = row(CREDITS[0].logos) + row(CREDITS.slice(1).flatMap((g) => g.logos));
     w.document.write(`<!doctype html><meta charset="utf-8"><title>Jury cards</title>
       <style>body{font-family:Georgia,serif;margin:0;color:#03314f}.c{width:48%;display:inline-block;box-sizing:border-box;border:2px solid #c9965e;border-radius:14px;padding:16px;margin:1%;page-break-inside:avoid;text-align:center;vertical-align:top}
-      .c svg{width:58%}.c h2{margin:6px 0}.c p{font-size:11px;word-break:break-all;color:#444;font-family:sans-serif}
-      .lr{display:flex;justify-content:center;align-items:center;gap:14px;margin-bottom:6px}</style>
+      .c p{font-size:11px;word-break:break-all;color:#444;font-family:sans-serif}
+      .lr{display:flex;justify-content:center;align-items:center;gap:14px;margin-bottom:6px}
+      .qf{width:76%;margin:10px auto 0;font:12.5px Georgia,serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .qf>div>div:last-child{letter-spacing:.04em!important}</style>
       ${data.jurors.map((j) => `<div class="c">${logos}<p><b>${esc(data.event.title)}</b><br>Personal jury card. Do not share.</p>
-        <h2>${esc(j.name)}</h2>${qrSvg(juryUrl(j.token))}</div>`).join('')}`);
+        <div class="qf">${qrFrame(qrSvg(juryUrl(j.token)), esc(j.name))}</div></div>`).join('')}`);
     w.document.close();
     setTimeout(() => w.print(), 600); // from here, not an inline script: the security policy blocks inline scripts
   }
