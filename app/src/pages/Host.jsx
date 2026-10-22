@@ -204,7 +204,7 @@ function Jurors({ data, act, bump }) {
       <style>body{font-family:Georgia,serif;margin:0;color:#03314f}.c{width:48%;display:inline-block;box-sizing:border-box;border:2px solid #c9965e;border-radius:14px;padding:16px;margin:1%;page-break-inside:avoid;text-align:center;vertical-align:top}
       .c svg{width:58%}.c h2{margin:6px 0}.c p{font-size:11px;word-break:break-all;color:#444;font-family:sans-serif}.c img{height:34px}</style>
       ${data.jurors.map((j) => `<div class="c"><img src="${pageUrl('brand/alpha.svg')}"> <img src="${pageUrl('brand/iiph.png')}"><p><b>${esc(data.event.title)}</b><br>Personal jury card. Do not share.</p>
-        <h2>${esc(j.name)}</h2>${qrSvg(juryUrl(j.token))}<p>${esc(juryUrl(j.token))}</p></div>`).join('')}`);
+        <h2>${esc(j.name)}</h2>${qrSvg(juryUrl(j.token))}</div>`).join('')}`);
     w.document.close();
     setTimeout(() => w.print(), 600); // from here, not an inline script: the security policy blocks inline scripts
   }
