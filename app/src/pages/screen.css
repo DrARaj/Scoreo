@@ -18,7 +18,7 @@
 .mini-qr i { display: block; width: 14vmin; background: #fff; border-radius: 1vmin; line-height: 0; padding: .4vmin; }
 .scr-stage { position: fixed; inset: 18vmin 5vmin 5vmin; z-index: 2; display: flex; flex-direction: column; justify-content: center; }
 .scr-stage:has(.s-board), .scr-stage:has(.s-winners) { justify-content: flex-start; }
-.scr-stage:has(.s-idle) { inset: 5vmin 5vmin 30vmin; }
+.scr-stage:has(.s-idle) { inset: 2vmin 5vmin 36vmin; } /* sits higher, clear of the logo plate */
 .s-eyebrow { font: 700 3vmin/1.2 var(--sans); letter-spacing: .02em; color: var(--cream); opacity: .85; margin: 0 0 1vmin; }
 .s-team { font: 400 12vmin/.95 var(--display); color: #fff; margin: 0; letter-spacing: -0.01em; }
 .s-pitch { font: 400 3.4vmin/1.35 var(--sans); color: #d5dee6; margin-top: 2vmin; max-width: 62ch; }
