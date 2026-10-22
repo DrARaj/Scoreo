@@ -90,15 +90,13 @@ export function useNow(ms = 250) {
 }
 
 // ACIES logo in the centre, `logo` = share of the code's width; level H (30% recovery) keeps it scannable.
-// The clear tile is a whole, odd number of modules so its edges sit on the grid (no cut dots) and it is exactly centred;
-// the mark keeps one module of white around it, and the code carries its own 2-module quiet zone so it scans on any
-// background (see hovercode.com/blog/custom-qr-codes-for-your-brand: small centred logo, clear space, quiet zone).
+// The tile is a whole, odd number of modules so its edges sit on the grid (no half-cut dots) and it is exactly centred.
 export function qrSvg(text, logo = 0.3) {
   const q = qrcode(0, 'H'); q.addData(text); q.make();
   const n = q.getModuleCount(), k = 2 * Math.round((n * logo - 1) / 2) + 1;
-  const c = 4, margin = 2 * c, box = k * c, at = margin + (n - k) * c / 2, pad = c; // c = cellSize in px
-  return q.createSvgTag({ cellSize: c, margin, scalable: true }).replace('</svg>',
-    `<rect x="${at}" y="${at}" width="${box}" height="${box}" fill="#fff"/>` +
+  const box = k * 4, at = 2 + (n - k) * 2, pad = 2; // cellSize 4; margin: 2 is px, not modules
+  return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }).replace('</svg>',
+    `<rect x="${at}" y="${at}" width="${box}" height="${box}" rx="6" fill="#fff"/>` +
     `<image href="${pageUrl('brand/alpha.svg')}" x="${at + pad}" y="${at + pad}" width="${box - 2 * pad}" height="${box - 2 * pad}"/></svg>`);
 }
 export const pageUrl = (p = '') => new URL('./' + p, location.href).href;
