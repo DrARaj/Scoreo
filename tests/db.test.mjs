@@ -117,6 +117,17 @@ test('close, extend, reopen, reveal and the maths', async () => {
   await rejects(rpc('admin_open_voting', P, teamA, 60), /already revealed/);
 });
 
+test('judge designation and institution: host sees both, the reveal shows the institution, card stays the same', async () => {
+  await rpc('admin_save_juror', P, j1, 'Dr. One', ' Incubation Manager ', 'EDII');
+  const me = (await rpc('admin_get', P)).jurors.find((j) => j.id === j1);
+  assert.deepEqual([me.designation, me.institution, me.token], ['Incubation Manager', 'EDII', tokens[j1]]);
+  const jury = (await rpc('get_results')).teams.find((t) => t.id === teamA).jury;
+  assert.equal(jury.find((j) => j.juror === 'Dr. One').institution, 'EDII');
+  assert.equal(jury.find((j) => j.juror === 'Dr. Two').institution, null); // optional
+  await rpc('admin_save_juror', P, j1, 'Dr. One', '', '');                 // emptied again
+  assert.equal((await rpc('admin_get', P)).jurors.find((j) => j.id === j1).designation, null);
+});
+
 test('ballot export only includes revealed teams; device ids hashed', async () => {
   const b = await rpc('admin_get_ballots', P);
   await rejects(rpc('admin_get_ballots', 'nope'), /wrong host password/);

@@ -127,6 +127,10 @@ alter table app.event add constraint event_screen_check
 alter table app.event add column if not exists winners_shown boolean not null default false;
 drop function if exists app.team_stats();
 drop function if exists public.cast_vote(int, uuid, boolean);
+-- 2026-10-22: each judge's designation and institution (host panel; the institution also shows on the reveal)
+alter table app.jurors add column if not exists designation text;
+alter table app.jurors add column if not exists institution text;
+drop function if exists public.admin_save_juror(text, int, text);
 
 -- ---------- votes are append-only --------------------------------------
 -- Nobody (not even the host functions) can edit or delete a vote.
@@ -401,7 +405,7 @@ language sql stable security definer set search_path = app, pg_temp as $$
              'avg_score', s.avg_score, 'audience_pct', s.audience_pct,
              'jury_pct', s.jury_pct, 'final', s.final,
              'jury', coalesce((select jsonb_agg(jsonb_build_object(
-                        'juror', ju.name, 'total', js.total, 'max_total', js.max_total,
+                        'juror', ju.name, 'institution', ju.institution, 'total', js.total, 'max_total', js.max_total,
                         'scores', js.scores) order by ju.position, ju.id)
                       from jury_scores js join jurors ju on ju.id = js.juror_id
                       where js.team_id = t.id), '[]'))
@@ -438,6 +442,7 @@ begin
   perform require_host(_pass);
   return public.get_results() || jsonb_build_object(
     'jurors', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name,
+                 'designation', designation, 'institution', institution,
                  'token', token, 'position', position) order by position, id) from jurors), '[]'),
     'team_rows', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name,
                  'pitch', t.pitch, 'position', t.position, 'opened_at', t.opened_at,
@@ -533,15 +538,17 @@ begin
   delete from teams where id = _id;
 end $$;
 
-create or replace function public.admin_save_juror(_pass text, _id int, _name text) returns int
+create or replace function public.admin_save_juror(_pass text, _id int, _name text,
+  _designation text default null, _institution text default null) returns int
 language plpgsql security definer set search_path = app, pg_temp as $$
 declare new_id int;
 begin
   perform require_host(_pass);
   if btrim(coalesce(_name, '')) = '' then raise exception 'juror name required'; end if;
   if _id is null then
-    insert into jurors (name, position)
-      values (btrim(_name), (select coalesce(max(position), 0) + 1 from jurors))
+    insert into jurors (name, designation, institution, position)
+      values (btrim(_name), nullif(btrim(_designation), ''), nullif(btrim(_institution), ''),
+              (select coalesce(max(position), 0) + 1 from jurors))
       returning id into new_id;
     perform log('juror_added', btrim(_name));
     return new_id;
@@ -549,7 +556,8 @@ begin
   if (select name from jurors where id = _id) is distinct from btrim(_name) then
     perform log('juror_renamed', coalesce((select name from jurors where id = _id), '#' || _id) || ' → ' || btrim(_name));
   end if;
-  update jurors set name = btrim(_name) where id = _id;
+  update jurors set name = btrim(_name), designation = nullif(btrim(_designation), ''),
+                    institution = nullif(btrim(_institution), '') where id = _id;
   return _id;
 end $$;
 
@@ -737,7 +745,7 @@ grant execute on function
   public.admin_get(text), public.admin_set_event(text, text, text, text, text, text, int, jsonb),
   public.admin_change_password(text, text),
   public.admin_save_team(text, int, text, text, int), public.admin_delete_team(text, int),
-  public.admin_save_juror(text, int, text), public.admin_delete_juror(text, int),
+  public.admin_save_juror(text, int, text, text, text), public.admin_delete_juror(text, int),
   public.admin_set_screen(text, text, int), public.admin_open_voting(text, int, int),
   public.admin_extend(text, int), public.admin_close_now(text), public.admin_reveal(text),
   public.admin_reset_all(text, text), public.admin_list_archives(text), public.admin_get_archive(text, bigint),

@@ -281,7 +281,7 @@ function Reveal({ t, weight, sound }) {
         </div>
         <div className="judges">
           {t.jury.length ? t.jury.map((j) => (
-            <div className="judge" key={j.juror}><span>{j.juror}</span><b><CountUp to={+j.total} duration={1} startWhen={phase >= 2} />/{+j.max_total}</b></div>
+            <div className="judge" key={j.juror}><span>{j.juror}</span>{j.institution && <small>{j.institution}</small>}<b><CountUp to={+j.total} duration={1} startWhen={phase >= 2} />/{+j.max_total}</b></div>
           )) : <p className="s-meta">No jury scores were submitted.</p>}
         </div>
         <div className="verdict">

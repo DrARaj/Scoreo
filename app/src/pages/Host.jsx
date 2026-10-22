@@ -195,7 +195,6 @@ function TeamRow({ r, act, bump }) {
 }
 
 function Jurors({ data, act, bump }) {
-  const [name, setName] = useState('');
   const base = usePublicBase(); // internet address when available, so judges on mobile data can open their link
   const juryUrl = (token) => new URL('jury.html?k=' + token, base).href;
   function print() {
@@ -219,7 +218,9 @@ function Jurors({ data, act, bump }) {
         {data.jurors.map((j) => (
           <tr key={j.id}>
             <td style={{ width: 96 }}><div style={{ width: 84, lineHeight: 0, background: '#fff', borderRadius: 6 }} dangerouslySetInnerHTML={{ __html: qrSvg(juryUrl(j.token)) }} /></td>
-            <td><strong>{j.name}</strong><div className="small" style={{ wordBreak: 'break-all' }}><a href={juryUrl(j.token)} target="_blank">{juryUrl(j.token)}</a></div></td>
+            <td><strong>{j.name}</strong>
+              {(j.designation || j.institution) && <div className="small muted">{[j.designation, j.institution].filter(Boolean).join(' · ')}</div>}
+              <div className="small" style={{ wordBreak: 'break-all' }}><a href={juryUrl(j.token)} target="_blank">{juryUrl(j.token)}</a></div></td>
             <td><div className="row">
               <button className="btn sm ghost" onClick={async () => {
                 // clipboard is https-only; on a plain-http wifi address show the link to copy by hand
@@ -228,8 +229,11 @@ function Jurors({ data, act, bump }) {
               }}>Copy link</button>
               <button className="btn sm ghost" onClick={async () => {
                 const n = prompt('Judge name (their card and QR keep working):', j.name);
-                if (n && n.trim() && n.trim() !== j.name && await act('admin_save_juror', { _id: j.id, _name: n }, 'Judge renamed')) bump();
-              }}>Rename</button>
+                if (!n || !n.trim()) return;
+                const d = prompt('Designation (leave empty for none):', j.designation ?? ''); if (d === null) return;
+                const i = prompt('Institution (shown under the name on the projector):', j.institution ?? ''); if (i === null) return;
+                if (await act('admin_save_juror', { _id: j.id, _name: n, _designation: d, _institution: i }, 'Judge updated')) bump();
+              }}>Edit</button>
               <button className="btn sm ghost" onClick={async () => { if (confirm('Remove this judge? Their link stops working.') && await act('admin_delete_juror', { _id: j.id }, 'Judge removed')) bump(); }}>Remove</button>
             </div></td>
           </tr>
@@ -237,9 +241,12 @@ function Jurors({ data, act, bump }) {
         {!data.jurors.length && <tr><td className="muted">No judges yet.</td></tr>}
       </tbody></table></div>
       <form id="add-juror" className="row" style={{ marginTop: 12 }} onSubmit={async (e) => {
-        e.preventDefault(); if (await act('admin_save_juror', { _id: null, _name: name }, 'Judge added')) { setName(''); bump(); }
+        e.preventDefault(); const form = e.currentTarget, f = new FormData(form);
+        if (await act('admin_save_juror', { _id: null, _name: f.get('name'), _designation: f.get('designation'), _institution: f.get('institution') }, 'Judge added')) { form.reset(); bump(); }
       }}>
-        <input name="name" placeholder="Judge name" required value={name} onChange={(e) => setName(e.target.value)} style={{ flex: '1 1 12rem' }} />
+        <input name="name" placeholder="Judge name" required style={{ flex: '1 1 12rem' }} />
+        <input name="designation" placeholder="Designation (optional)" style={{ flex: '1 1 12rem' }} />
+        <input name="institution" placeholder="Institution (optional)" style={{ flex: '1 1 12rem' }} />
         <button className="btn">Add judge</button>
         <button type="button" className="btn ghost" onClick={print} disabled={!data.jurors.length}>Print jury cards</button>
       </form>
