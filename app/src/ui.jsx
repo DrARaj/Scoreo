@@ -53,8 +53,8 @@ export function Footer() {
 // sghi.svg is redrawn from the competition poster (no original file was available).
 const CREDITS = [
   { role: 'Organised by', cls: 'org', logos: [
-    ['brand/phgtbi.png', 'PHG-TBI, IIPH Gandhinagar', 2.45, 1.45],
     ['brand/iiph.png', 'Indian Institute of Public Health Gandhinagar', 1.71, 1],
+    ['brand/phgtbi.png', 'PHG-TBI, IIPH Gandhinagar', 2.45, 1.45],
     ['brand/sghi.svg', 'Strategic Global Health Initiatives', 1.25, 1],
   ] },
   { role: 'Knowledge partner', logos: [['brand/nsphi.png', 'Network of Schools of Public Health in India', 1.89, 1]] },

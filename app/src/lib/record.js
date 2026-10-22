@@ -6,7 +6,7 @@ const NAVY = 'FF03314F', GOLD = 'FFC9965E', GOLD_DARK = 'FF8A5D2B', INK = 'FF1F2
 const ZEBRA = 'FFF7F4EE', WINNER = 'FFF3DFB5', LINE = 'FFDDD5C6';
 const FONT = 'Calibri';
 // logo files with their width/height ratio, in the order they appear on the event credits
-const LOGOS = [['brand/phgtbi.png', 2.45], ['brand/iiph.png', 1.71], ['brand/sghi.svg', 1.25], ['brand/nsphi.png', 1.89], ['brand/alpha.svg', 1.33]];
+const LOGOS = [['brand/iiph.png', 1.71], ['brand/phgtbi.png', 2.45], ['brand/sghi.svg', 1.25], ['brand/nsphi.png', 1.89], ['brand/alpha.svg', 1.33]];
 const LOGO_H = 54; // px
 
 // All logos (PNG and SVG) drawn side by side onto one canvas: Excel gets a single PNG strip, so nothing can overlap.
