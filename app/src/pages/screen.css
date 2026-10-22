@@ -43,7 +43,13 @@
 .s-thanks { font: 700 4.4vmin/1.25 var(--sans); color: #fff; margin: 5vmin 0 0; text-align: center; text-wrap: balance; }
 .s-thanks::before { content: ''; display: block; width: 14vmin; height: 3px; margin: 0 auto 2.4vmin; background: var(--gold-grad); border-radius: 2px; } /* short gold rule above, centred */
 .s-qr { width: 44vmin; }
-.s-qr .qr { line-height: 0; font: 800 3.6vmin var(--sans); } /* the navy frame (qrFrame) is sized in em from here */
+/* gold rim around a white core, like the partner-logo plate (white, not paper, so the code's own white has no edge) */
+.qr-plate { padding: .55vmin; border-radius: 3vmin; background: linear-gradient(140deg, #f3dfb5, rgba(201,150,94,.55) 45%, var(--gold-hi));
+  box-shadow: 0 2.4vmin 4vmin -2.2vmin rgba(1,12,22,.75), 0 0 3vmin -1vmin rgba(230,192,131,.25); }
+.qr-plate .qr { background: #fff; border-radius: 2.45vmin; padding: 2.2vmin; line-height: 0; }
+.qr-cta { display: flex; align-items: center; gap: 2vmin; margin: 2.2vmin 0 0; font: 400 4.4vmin/1 var(--display); color: #fff; white-space: nowrap; }
+.qr-cta i { flex: 1; height: 2px; background: linear-gradient(90deg, transparent, var(--gold)); }
+.qr-cta i:last-child { background: linear-gradient(90deg, var(--gold), transparent); }
 .s-qr small { display: block; margin-top: 1.4vmin; text-align: center; color: var(--cream); font-size: 1.9vmin; word-break: break-all; opacity: .8; }
 
 /* voting */
@@ -109,9 +115,6 @@
 .board .n { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
 .board .fin { font: 400 1.55em/1 var(--display); }
 #fs { position: fixed; right: 2vmin; bottom: 2vmin; z-index: 4; min-height: 0; padding: 1vmin 1.6vmin; font-size: 1.7vmin; opacity: .55; background: rgba(255,255,255,.08); color: #fff; border: 1px solid rgba(255,255,255,.2); }
-/* QR inside the react-bits StarBorder (an inline-flex box): make it fill the frame */
-.s-qr .star-border { display: flex; width: 100%; padding: 1.2vmin; }
-.s-qr .qr { width: 100%; }
 .s-qr .qr svg, .mini-qr i svg { display: block; width: 100%; height: auto; }
 
 /* shown until the first click / key press (browsers only allow sound after one) */

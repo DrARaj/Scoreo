@@ -3,13 +3,12 @@
 // the reveal RISES (upward = verdict); the leaderboard ARRIVES (scales down into place).
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { gsap } from 'gsap';
-import { configured, rpc, timed, usePoll, useNow, now, secondsLeft, qrSvg, qrFrame, usePublicBase, applyBrand } from '../lib/api.js';
+import { configured, rpc, timed, usePoll, useNow, now, secondsLeft, qrSvg, usePublicBase, applyBrand } from '../lib/api.js';
 import { Credits, Live, reduced } from '../ui.jsx';
 import { startWalk, stepWalk } from '../lib/walk.js';
 import SplitText from '../bits/SplitText.jsx';
 import BlurText from '../bits/BlurText.jsx';
 import ShinyText from '../bits/ShinyText.jsx';
-import StarBorder from '../bits/StarBorder.jsx';
 import CountUp from '../bits/CountUp.jsx';
 import ClickSpark from '../bits/ClickSpark.jsx';
 import { useShowSound } from '../lib/showSound.js';
@@ -160,9 +159,9 @@ function Idle({ ev, url, QR }) {
         {ev.winners_shown && <p className="s-thanks">Thank you for joining us. Congratulations to every team.</p>}
       </div>
       {!ev.winners_shown && <div className="s-qr">
-        <StarBorder as="div" color="#e6c083" thickness={3} radius={20} stars={2} glow={1} sparkle backgroundColor="#03314f" textColor="#ffffff" style={{ padding: 0 }}>
-          <div className="qr" dangerouslySetInnerHTML={{ __html: qrFrame(QR, 'Scan to vote') }} />
-        </StarBorder>
+        {/* the same gold-rimmed paper plate as the partner logos; the call to action sits under it between gold rules */}
+        <div className="qr-plate"><div className="qr" dangerouslySetInnerHTML={{ __html: QR }} /></div>
+        <p className="qr-cta"><i />Scan to vote<i /></p>
         <small>{url}</small>
       </div>}
     </div>
