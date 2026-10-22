@@ -57,8 +57,8 @@ const CREDITS = [
     ['brand/phgtbi.png', 'PHG-TBI, IIPH Gandhinagar', 2.45, 1.45],
     ['brand/sghi.svg', 'Strategic Global Health Initiatives', 1.25, 1],
   ] },
-  { role: 'Knowledge partner', logos: [['brand/nsphi.png', 'Network of Schools of Public Health in India', 1.89, 1]] },
-  { role: 'Part of', name: 'ACIES 2026', logos: [['brand/alpha.svg', 'ACIES 2026', 1.33, 0.85]] },
+  { logos: [['brand/nsphi.png', 'Network of Schools of Public Health in India', 1.89, 1]] }, // only the organisers carry a label
+  { name: 'ACIES 2026', logos: [['brand/alpha.svg', 'ACIES 2026', 1.33, 0.85]] },
 ];
 
 // Gold-rimmed shell holding a paper plate. Arrives once (plate rises, logos settle one by one, a gold glint sweeps across);
@@ -82,8 +82,8 @@ export function Credits({ labels = true, names, replay, loop, only, className = 
     <div ref={ref} className={`credits ${className}`}>
       <div className="credits-core">
         {groups.map((g) => (
-          <figure key={g.role} className={`cr-group ${g.cls ?? ''}`}>
-            {labels && <figcaption>{g.role}</figcaption>}
+          <figure key={g.logos[0][0]} className={`cr-group ${g.cls ?? ''}`}>
+            {labels && g.role && <figcaption>{g.role}</figcaption>}
             <div className="cr-logos">
               {g.logos.map(([src, alt, aspect, weight]) => (
                 <img key={src} src={src} alt={alt} style={{ height: (weight / Math.sqrt(aspect)).toFixed(3) + 'em' }} />
