@@ -7,7 +7,7 @@
 .scr { --grain: .05; }
 .scr-scrim::after { content: ''; position: absolute; inset: 0; opacity: var(--grain); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); background-size: 160px 160px; mix-blend-mode: overlay; }
 .scr-top { position: fixed; top: 0; left: 0; right: 0; z-index: 3; display: flex; justify-content: space-between; align-items: center; padding: 3vmin 4vmin; }
-.scr-brand { display: flex; align-items: center; gap: 2vmin; }
+.scr-brand { display: flex; align-items: center; gap: 2vmin; flex: 1; min-width: 0; margin-right: 3vmin; }
 .scr .credits { box-shadow: 0 .5em 1.1em -.5em rgba(0,0,0,.7), 0 0 1.2em -.2em rgba(230,192,131,.25); }
 .scr .credits-core { flex-wrap: nowrap; }
 .scr-top .credits { font-size: 8.5vmin; } /* projector: big enough to read from the back rows */
@@ -154,9 +154,9 @@
 .scr-top .credits-core { height: 1.36em; align-items: center; }
 .scr-top .credits.right .cr-logos { font-size: 1.2em; }
 /* event title beside the left plate: one family (Alegreya Sans), hierarchy from weight, size and colour only */
-.scr-title { padding-left: 1.2vmin; border-left: 2px solid rgba(230,192,131,.45); }
+.scr-title { padding-left: 1.2vmin; border-left: 2px solid rgba(230,192,131,.45); min-width: 0; max-width: 60vmin; } /* keeps a long tagline clear of the right-hand plate */
 .scr-title strong { display: block; font: 800 3.6vmin/1.05 var(--sans); letter-spacing: -.01em; color: #fff; text-wrap: balance; }
-.scr-title span { display: block; margin-top: .7vmin; font: 600 2.3vmin/1.2 var(--sans); letter-spacing: .03em; color: var(--gold-hi); }
+.scr-title span { display: block; margin-top: .7vmin; font: 600 1.9vmin/1.25 var(--sans); letter-spacing: .03em; color: var(--gold-hi); text-wrap: balance; }
 .s-vote .s-eyebrow { font: 500 italic 3.6vmin/1.2 var(--serif); letter-spacing: 0; color: var(--gold-hi); opacity: 1; }
 .s-vote .ring-lg b, .s-vote .bar .val, .s-vote .counts b { font-family: var(--display); font-weight: 400; letter-spacing: 0; }
 /* the figure sits right after the bar, not pushed to the far edge */
