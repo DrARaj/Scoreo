@@ -51,7 +51,7 @@ export function Footer() {
 // Each logo's height is set from its shape (∝ 1/√aspect) so all carry similar visual weight, whatever their proportions;
 // the last number scales that: PHG-TBI, the host, gets about twice the area of the others, ACIES (the platform) a little less.
 // sghi.svg is redrawn from the competition poster (no original file was available).
-const CREDITS = [
+export const CREDITS = [
   { role: 'Organised by', cls: 'org', logos: [
     ['brand/iiph.png', 'Indian Institute of Public Health Gandhinagar', 1.71, 1],
     ['brand/phgtbi.png', 'PHG-TBI, IIPH Gandhinagar', 2.45, 1.45],

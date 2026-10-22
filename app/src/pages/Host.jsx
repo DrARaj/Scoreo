@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Lenis from 'lenis';
 import { configured, laptop, rpc, timed, usePoll, useNow, secondsLeft, isOpen, qrSvg, pageUrl, usePublicBase, applyBrand } from '../lib/api.js';
-import { Masthead, toast, Live, useEnter, Ring, reduced } from '../ui.jsx';
+import { Masthead, toast, Live, useEnter, Ring, reduced, CREDITS } from '../ui.jsx';
 import { MOMENTS, RECORDED, DEFAULT_PICKS, createDirector } from '../lib/showSound.js';
 import * as S from '../lib/sounds.js';
 import { downloadRecord } from '../lib/record.js';
@@ -200,10 +200,15 @@ function Jurors({ data, act, bump }) {
   function print() {
     const w = window.open('', '_blank');
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    // the event credits in their usual order and proportions: organisers on the first row, the rest on the second
+    const row = (logos) => `<div class="lr">${logos.map(([src, alt, aspect, weight]) =>
+      `<img src="${pageUrl(src)}" alt="${esc(alt)}" style="height:${Math.round(58 * weight / Math.sqrt(aspect))}px">`).join('')}</div>`;
+    const logos = row(CREDITS[0].logos) + row(CREDITS.slice(1).flatMap((g) => g.logos));
     w.document.write(`<!doctype html><meta charset="utf-8"><title>Jury cards</title>
       <style>body{font-family:Georgia,serif;margin:0;color:#03314f}.c{width:48%;display:inline-block;box-sizing:border-box;border:2px solid #c9965e;border-radius:14px;padding:16px;margin:1%;page-break-inside:avoid;text-align:center;vertical-align:top}
-      .c svg{width:58%}.c h2{margin:6px 0}.c p{font-size:11px;word-break:break-all;color:#444;font-family:sans-serif}.c img{height:34px}</style>
-      ${data.jurors.map((j) => `<div class="c"><img src="${pageUrl('brand/alpha.svg')}"> <img src="${pageUrl('brand/iiph.png')}"><p><b>${esc(data.event.title)}</b><br>Personal jury card. Do not share.</p>
+      .c svg{width:58%}.c h2{margin:6px 0}.c p{font-size:11px;word-break:break-all;color:#444;font-family:sans-serif}
+      .lr{display:flex;justify-content:center;align-items:center;gap:14px;margin-bottom:6px}</style>
+      ${data.jurors.map((j) => `<div class="c">${logos}<p><b>${esc(data.event.title)}</b><br>Personal jury card. Do not share.</p>
         <h2>${esc(j.name)}</h2>${qrSvg(juryUrl(j.token))}</div>`).join('')}`);
     w.document.close();
     setTimeout(() => w.print(), 600); // from here, not an inline script: the security policy blocks inline scripts
