@@ -44,9 +44,10 @@
 .s-thanks::before { content: ''; display: block; width: 14vmin; height: 3px; margin: 0 auto 2.4vmin; background: var(--gold-grad); border-radius: 2px; } /* short gold rule above, centred */
 .s-qr { width: 44vmin; }
 /* gold rim around a white core, like the partner-logo plate (white, not paper, so the code's own white has no edge) */
-.qr-plate { padding: .55vmin; border-radius: 3vmin; background: linear-gradient(140deg, #f3dfb5, rgba(201,150,94,.55) 45%, var(--gold-hi));
+/* .qr-plate is a StarBorder (its gradient and 30px radius come from the component props) */
+.s-qr .qr-plate { display: flex; width: 100%; padding: .55vmin;
   box-shadow: 0 2.4vmin 4vmin -2.2vmin rgba(1,12,22,.75), 0 0 3vmin -1vmin rgba(230,192,131,.25); }
-.qr-plate .qr { background: #fff; border-radius: 2.45vmin; padding: 2.2vmin; line-height: 0; }
+.qr-plate .qr { flex: 1; background: #fff; border-radius: 26px; padding: 2.2vmin; line-height: 0; }
 .qr-cta { display: flex; align-items: center; gap: 2vmin; margin: 2.2vmin 0 0; font: 400 4.4vmin/1 var(--display); color: #fff; white-space: nowrap; }
 .qr-cta i { flex: 1; height: 2px; background: linear-gradient(90deg, transparent, var(--gold)); }
 .qr-cta i:last-child { background: linear-gradient(90deg, var(--gold), transparent); }

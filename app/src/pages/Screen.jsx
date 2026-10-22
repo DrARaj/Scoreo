@@ -10,6 +10,7 @@ import SplitText from '../bits/SplitText.jsx';
 import BlurText from '../bits/BlurText.jsx';
 import ShinyText from '../bits/ShinyText.jsx';
 import CountUp from '../bits/CountUp.jsx';
+import StarBorder from '../bits/StarBorder.jsx';
 import ClickSpark from '../bits/ClickSpark.jsx';
 import { useShowSound } from '../lib/showSound.js';
 import './screen.css';
@@ -159,8 +160,11 @@ function Idle({ ev, url, QR }) {
         {ev.winners_shown && <p className="s-thanks">Thank you for joining us. Congratulations to every team.</p>}
       </div>
       {!ev.winners_shown && <div className="s-qr">
-        {/* the same gold-rimmed paper plate as the partner logos; the call to action sits under it between gold rules */}
-        <div className="qr-plate"><div className="qr" dangerouslySetInnerHTML={{ __html: QR }} /></div>
+        {/* the same gold-rimmed plate as the partner logos, two lights circling its rim; the call to action sits under it between gold rules */}
+        <StarBorder as="div" className="qr-plate" color="#e6c083" thickness={3} radius={30} stars={2} glow={1} sparkle
+          backgroundColor="linear-gradient(140deg, #f3dfb5, rgba(201,150,94,.55) 45%, #e6c083)">
+          <div className="qr" dangerouslySetInnerHTML={{ __html: QR }} />
+        </StarBorder>
         <p className="qr-cta"><i />Scan to vote<i /></p>
         <small>{url}</small>
       </div>}
