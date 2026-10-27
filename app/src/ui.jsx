@@ -62,9 +62,9 @@ export const CREDITS = [
 ];
 
 // Gold-rimmed shell holding a paper plate. Arrives once (plate rises, logos settle one by one, a gold glint sweeps across);
-// the glint sweeps again whenever `replay` changes, or slowly forever with `loop`. `names` writes ACIES 2026 under its mark.
+// the glint sweeps again whenever `replay` changes, or slowly forever with `loop`. ACIES 2026 is written under its mark everywhere.
 // `only`: show just these logo files (the projector splits the credits into a left and a right plate).
-export function Credits({ labels = true, names, replay, loop, only, className = '' }) {
+export function Credits({ labels = true, replay, loop, only, className = '' }) {
   const groups = only ? CREDITS.map((g) => ({ ...g, logos: g.logos.filter(([src]) => only.includes(src)) })).filter((g) => g.logos.length) : CREDITS;
   const ref = useRef(null);
   const arrived = useRef(false);
@@ -89,7 +89,7 @@ export function Credits({ labels = true, names, replay, loop, only, className = 
               {g.logos.map(([src, alt, aspect, weight]) => {
                 const img = <img key={src} src={src} alt={alt} style={{ height: (weight / Math.sqrt(aspect)).toFixed(3) + 'em' }} />;
                 // the mark and its name are one lockup, centred on the row like every other logo
-                return names && g.name ? <span key={src} className="cr-lockup">{img}<span className="cr-name" aria-hidden="true">{g.name}</span></span> : img;
+                return g.name ? <span key={src} className="cr-lockup">{img}<span className="cr-name" aria-hidden="true">{g.name}</span></span> : img;
               })}
             </div>
           </figure>

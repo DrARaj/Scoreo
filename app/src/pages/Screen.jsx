@@ -21,8 +21,8 @@ const fmt = (n) => String(Math.round((+n || 0) * 10) / 10);
 const fmtFinal = (n) => String(Math.round((+n || 0) * 100) / 100);
 const GOLD = ['#e6c083', '#c9965e', '#f3dfb5', '#ffffff'];
 
-const LEFT_LOGOS = ['brand/phgtbi.png', 'brand/sghi.svg', 'brand/nsphi.png'];
-const RIGHT_LOGOS = ['brand/iiph.png', 'brand/alpha.svg'];
+const LEFT_LOGOS = ['brand/iiph.png', 'brand/phgtbi.png', 'brand/sghi.svg', 'brand/nsphi.png'];
+const RIGHT_LOGOS = ['brand/alpha.svg'];
 
 export default function Screen() {
   const [state] = usePoll(() => timed('get_state', {}), 1000, 0, configured);
@@ -92,11 +92,11 @@ export default function Screen() {
       {!reduced() && gpuOk && <Suspense fallback={null}><ShaderBg mood={mood} /></Suspense>}
       <div className="scr-scrim" />
       {shown?.kind === 'idle' && <img className="s-campus" src="brand/campus.webp" alt="" />}
-      {shown?.kind === 'idle' && <div className="s-credits"><Credits names loop /></div>}
+      {shown?.kind === 'idle' && <div className="s-credits"><Credits loop /></div>}
       <div className="scr-top">
         {/* partner credits stay up on every scene: a compact plate here, the full labelled rail on the welcome screen.
             No title beside it: the welcome screen carries the title, every other scene has its own heading. */}
-        {/* voting, result, leaderboard and winners: organisers on the left beside the event title, IIPH Gandhinagar and ACIES in the right corner */}
+        {/* voting, result, leaderboard and winners: organisers and NSPHI on the left beside the event title, ACIES 2026 in the right corner */}
         {['voting', 'reveal', 'board', 'winners'].includes(shown?.kind) ? <>
           <div className="scr-brand"><Credits labels={false} replay={shown.key} only={LEFT_LOGOS} />
             <div className="scr-title"><strong>{ev?.title}</strong><span>{ev?.subtitle}</span></div></div>

@@ -6,6 +6,7 @@ import { Masthead, toast, Live, useEnter, Ring, reduced, CREDITS } from '../ui.j
 import { MOMENTS, RECORDED, DEFAULT_PICKS, createDirector } from '../lib/showSound.js';
 import * as S from '../lib/sounds.js';
 import { downloadRecord } from '../lib/record.js';
+import sans800 from '../fonts/AlegreyaSans-800.woff2?url';
 
 const MODES = { idle: 'Screen: welcome + QR', pitch: 'Screen: now pitching', reveal: 'Screen: result', leaderboard: 'Screen: leaderboard', winners: 'Screen: winners' };
 
@@ -200,14 +201,17 @@ function Jurors({ data, act, bump }) {
   function print() {
     const w = window.open('', '_blank');
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    // the event credits in their usual order and proportions: organisers on the first row, the rest on the second
-    const row = (logos) => `<div class="lr">${logos.map(([src, alt, aspect, weight]) =>
-      `<img src="${pageUrl(src)}" alt="${esc(alt)}" style="height:${Math.round(58 * weight / Math.sqrt(aspect))}px">`).join('')}</div>`;
-    const logos = row(CREDITS[0].logos) + row(CREDITS.slice(1).flatMap((g) => g.logos));
+    // the event credits in one line, in their usual order and proportions; ACIES 2026 written under its mark as on the screens
+    const logos = `<div class="lr">${CREDITS.map((g) => g.logos.map(([src, alt, aspect, weight]) => {
+      const img = `<img src="${pageUrl(src)}" alt="${esc(alt)}" style="height:${Math.round(44 * weight / Math.sqrt(aspect))}px">`;
+      return g.name ? `<span class="lk">${img}<span>${esc(g.name)}</span></span>` : img;
+    }).join('')).join('')}</div>`;
     w.document.write(`<!doctype html><meta charset="utf-8"><title>Jury cards</title>
-      <style>body{font-family:Georgia,serif;margin:0;color:#03314f}.c{width:48%;display:inline-block;box-sizing:border-box;border:2px solid #c9965e;border-radius:14px;padding:16px;margin:1%;page-break-inside:avoid;text-align:center;vertical-align:top}
+      <style>@font-face{font-family:'Alegreya Sans';font-weight:800;src:url(${new URL(sans800, location.href).href}) format('woff2')}
+      body{font-family:Georgia,serif;margin:0;color:#03314f}.c{width:48%;display:inline-block;box-sizing:border-box;border:2px solid #c9965e;border-radius:14px;padding:16px;margin:1%;page-break-inside:avoid;text-align:center;vertical-align:top}
       .c p{font-size:11px;word-break:break-all;color:#444;font-family:sans-serif}
-      .lr{display:flex;justify-content:center;align-items:center;gap:14px;margin-bottom:6px}
+      .lr{display:flex;justify-content:center;align-items:center;gap:10px;margin-bottom:6px}
+      .lk{display:flex;flex-direction:column;align-items:center}.lk span{font:800 7.5px/1 'Alegreya Sans',sans-serif;letter-spacing:.12em;color:#03314f;margin-top:2px;white-space:nowrap}
       .qf{width:76%;margin:10px auto 0;font:12.5px Georgia,serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
       .qf>div>div:last-child{letter-spacing:.04em!important}</style>
       ${data.jurors.map((j) => `<div class="c">${logos}<p><b>${esc(data.event.title)}</b><br>Personal jury card. Do not share.</p>

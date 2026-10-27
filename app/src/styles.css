@@ -78,7 +78,7 @@ a { color: var(--petrol); }
   .mast .cr-group:not(.org) figcaption { display: none; } /* second row: nothing to level with */
 }
 .mast strong { display: block; font: 400 1.5rem/1.08 var(--display); }
-.mast span { display: block; margin-top: 2px; font: 500 italic .95rem/1.2 var(--serif); color: var(--cream); }
+.mast-title span { display: block; margin-top: 2px; font: 500 italic .95rem/1.2 var(--serif); color: var(--cream); }
 .waves { position: absolute; left: 0; right: 0; width: 100%; pointer-events: none; }
 .waves.bottom { bottom: -1px; height: 44px; }
 #root { min-height: 100vh; display: flex; flex-direction: column; }

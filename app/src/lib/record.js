@@ -5,17 +5,18 @@
 const NAVY = 'FF03314F', GOLD = 'FFC9965E', GOLD_DARK = 'FF8A5D2B', INK = 'FF1F2A33', MUTED = 'FF5B6B78';
 const ZEBRA = 'FFF7F4EE', WINNER = 'FFF3DFB5', LINE = 'FFDDD5C6';
 const FONT = 'Calibri';
-// logo files with their width/height ratio, in the order they appear on the event credits
-const LOGOS = [['brand/iiph.png', 1.71], ['brand/phgtbi.png', 2.45], ['brand/sghi.svg', 1.25], ['brand/nsphi.png', 1.89], ['brand/alpha.svg', 1.33]];
+// logo files with their width/height ratio, in the order they appear on the event credits; ACIES 2026 is written under its mark
+const LOGOS = [['brand/iiph.png', 1.71], ['brand/phgtbi.png', 2.45], ['brand/sghi.svg', 1.25], ['brand/nsphi.png', 1.89], ['brand/alpha.svg', 1.33, 'ACIES 2026']];
 const LOGO_H = 54; // px
 
 // All logos (PNG and SVG) drawn side by side onto one canvas: Excel gets a single PNG strip, so nothing can overlap.
 // A logo that fails to load is skipped; it never blocks the download.
 async function logoStrip() {
   const S = 3, gap = 26 * S, h = LOGO_H * S; // drawn at 3x for sharp printing
-  const imgs = (await Promise.all(LOGOS.map(([src, aspect]) => new Promise((resolve) => {
+  await document.fonts.load(`800 ${12 * S}px "Alegreya Sans"`).catch(() => {}); // the lockup font, as on the screens
+  const imgs = (await Promise.all(LOGOS.map(([src, aspect, name]) => new Promise((resolve) => {
     const img = new Image();
-    img.onload = () => resolve({ img, w: Math.round(h * aspect) });
+    img.onload = () => resolve({ img, name, w: Math.round(h * aspect) });
     img.onerror = () => resolve(null);
     img.src = src;
   })))).filter(Boolean);
@@ -24,7 +25,16 @@ async function logoStrip() {
   const c = Object.assign(document.createElement('canvas'), { width, height: h });
   const g = c.getContext('2d');
   let x = 0;
-  for (const l of imgs) { g.drawImage(l.img, x, 0, l.w, h); x += l.w + gap; }
+  for (const l of imgs) {
+    if (!l.name) { g.drawImage(l.img, x, 0, l.w, h); x += l.w + gap; continue; }
+    // mark and name as one lockup: the mark shrinks to leave room for the name under it
+    const mh = h * 0.72, mw = l.w * 0.72;
+    g.drawImage(l.img, x + (l.w - mw) / 2, 0, mw, mh);
+    g.font = `800 ${10 * S}px "Alegreya Sans", sans-serif`; g.fillStyle = '#03314f'; g.textAlign = 'center'; g.textBaseline = 'bottom';
+    g.letterSpacing = `${1.2 * S}px`;
+    g.fillText(l.name, x + l.w / 2, h);
+    x += l.w + gap;
+  }
   return { base64: c.toDataURL('image/png'), w: width / S, h: LOGO_H };
 }
 
