@@ -63,9 +63,7 @@ export const CREDITS = [
 
 // Gold-rimmed shell holding a paper plate. Arrives once (plate rises, logos settle one by one, a gold glint sweeps across);
 // the glint sweeps again whenever `replay` changes, or slowly forever with `loop`. ACIES 2026 is written under its mark everywhere.
-// `only`: show just these logo files (the projector splits the credits into a left and a right plate).
-export function Credits({ labels = true, replay, loop, only, className = '' }) {
-  const groups = only ? CREDITS.map((g) => ({ ...g, logos: g.logos.filter(([src]) => only.includes(src)) })).filter((g) => g.logos.length) : CREDITS;
+export function Credits({ labels = true, replay, loop, className = '' }) {
   const ref = useRef(null);
   const arrived = useRef(false);
   useGSAP(() => {
@@ -81,7 +79,7 @@ export function Credits({ labels = true, replay, loop, only, className = '' }) {
   return (
     <div ref={ref} className={`credits ${className}`}>
       <div className="credits-core">
-        {groups.map((g) => (
+        {CREDITS.map((g) => (
           <figure key={g.logos[0][0]} className={`cr-group ${g.cls ?? ''}`}>
             {/* an empty caption line on unlabelled groups keeps every logo row on the same level */}
             {labels && <figcaption aria-hidden={!g.role || undefined}>{g.role ?? ' '}</figcaption>}

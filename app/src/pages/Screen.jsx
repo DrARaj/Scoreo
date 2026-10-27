@@ -21,9 +21,6 @@ const fmt = (n) => String(Math.round((+n || 0) * 10) / 10);
 const fmtFinal = (n) => String(Math.round((+n || 0) * 100) / 100);
 const GOLD = ['#e6c083', '#c9965e', '#f3dfb5', '#ffffff'];
 
-const LEFT_LOGOS = ['brand/iiph.png', 'brand/phgtbi.png', 'brand/sghi.svg', 'brand/nsphi.png'];
-const RIGHT_LOGOS = ['brand/alpha.svg'];
-
 export default function Screen() {
   const [state] = usePoll(() => timed('get_state', {}), 1000, 0, configured);
   const [results] = usePoll(() => rpc('get_results'), 2000, 0, configured);
@@ -96,12 +93,11 @@ export default function Screen() {
       <div className="scr-top">
         {/* partner credits stay up on every scene: a compact plate here, the full labelled rail on the welcome screen.
             No title beside it: the welcome screen carries the title, every other scene has its own heading. */}
-        {/* voting, result, leaderboard and winners: organisers and NSPHI on the left beside the event title, ACIES 2026 in the right corner */}
-        {['voting', 'reveal', 'board', 'winners'].includes(shown?.kind) ? <>
-          <div className="scr-brand"><Credits labels={false} replay={shown.key} only={LEFT_LOGOS} />
+        {/* voting, result, leaderboard and winners: every logo on one plate, the event title beside it */}
+        {['voting', 'reveal', 'board', 'winners'].includes(shown?.kind)
+          ? <div className="scr-brand"><Credits labels={false} replay={shown.key} />
             <div className="scr-title"><strong>{ev?.title}</strong><span>{ev?.subtitle}</span></div></div>
-          <Credits labels={false} replay={shown.key} only={RIGHT_LOGOS} className="right" />
-        </> : shown && shown.kind !== 'idle' && <div className="scr-brand"><Credits labels={false} replay={shown.key} /></div>}
+          : shown && shown.kind !== 'idle' && <div className="scr-brand"><Credits labels={false} replay={shown.key} /></div>}
         {/* small QR during the pitch; while voting it moves into the scene, large; none on the result or leaderboard.
             Always the same address. */}
         {shown?.kind === 'pitch' && <div className="mini-qr">Scan to vote<i dangerouslySetInnerHTML={{ __html: QR }} /></div>}

@@ -149,12 +149,10 @@
 .closed-stamp { font-family: var(--sans); font-weight: 800; }
 
 /* voting scene keeps its original look: gold italic prompt, Gloock numbers */
-/* split plates (voting, leaderboard): both the same height, and the two right-hand marks scaled up so
-   IIPH and ACIES carry the same optical weight as PHG-TBI on the left */
+/* top plate: one fixed height on every scene */
 .scr-top .credits-core { height: 1.36em; align-items: center; }
-.scr-top .credits.right .cr-logos { font-size: 1.2em; }
-/* event title beside the left plate: one family (Alegreya Sans), hierarchy from weight, size and colour only */
-.scr-title { padding-left: 1.2vmin; border-left: 2px solid rgba(230,192,131,.45); min-width: 0; max-width: 60vmin; } /* keeps a long tagline clear of the right-hand plate */
+/* event title beside the plate: one family (Alegreya Sans), hierarchy from weight, size and colour only */
+.scr-title { padding-left: 1.2vmin; border-left: 2px solid rgba(230,192,131,.45); min-width: 0; max-width: 60vmin; } /* keeps a long tagline in a balanced two-line column */
 .scr-title strong { display: block; font: 800 3.6vmin/1.05 var(--sans); letter-spacing: -.01em; color: #fff; text-wrap: balance; }
 .scr-title span { display: block; margin-top: .7vmin; font: 600 1.9vmin/1.25 var(--sans); letter-spacing: .03em; color: var(--gold-hi); text-wrap: balance; }
 .s-vote .s-eyebrow { font: 500 italic 3.6vmin/1.2 var(--serif); letter-spacing: 0; color: var(--gold-hi); opacity: 1; }
