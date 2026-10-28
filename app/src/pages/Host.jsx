@@ -129,17 +129,30 @@ function status(t) {
 function Order({ data, t, act, secs, setSecs }) {
   const ref = useEnter(data.team_rows.length);
   const cur = t?.id;
+  const rows = data.team_rows;
+  // swap with the neighbour and number everyone 1..n; usually only the two swapped rows are saved
+  async function move(i, by) {
+    const ids = rows.map((r) => r.id);
+    [ids[i], ids[i + by]] = [ids[i + by], ids[i]];
+    const changed = ids.map((id, k) => [rows.find((r) => r.id === id), k + 1]).filter(([r, p]) => r.position !== p);
+    for (const [k, [r, p]] of changed.entries())
+      if (!await act('admin_save_team', { _id: r.id, _name: r.name, _pitch: r.pitch, _position: p }, k === changed.length - 1 ? 'Order saved' : undefined)) return;
+  }
   return (
     <section className="card">
       <div className="row between"><h2>Running order</h2>
         <label className="row small" style={{ margin: 0, fontWeight: 400 }}>Voting time
           <input type="number" min="5" max="900" value={secs} onChange={(e) => setSecs(+e.target.value)} style={{ width: '6rem' }} /> s</label></div>
       <div className="scroll-x"><table ref={ref}>
-        <thead><tr><th>Team</th><th>Status</th><th className="num">Audience</th><th className="num">Judges</th><th /></tr></thead>
+        <thead><tr><th>Order</th><th>Team</th><th>Status</th><th className="num">Audience</th><th className="num">Judges</th><th /></tr></thead>
         <tbody>
-          {data.team_rows.map((r) => (
+          {rows.map((r, i) => (
             <tr key={r.id} data-in style={r.id === cur ? { background: 'color-mix(in oklab, var(--gold) 16%, transparent)' } : undefined}>
-              <td><strong>{r.name}</strong></td><td>{status(r)}</td>
+              <td><div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
+                <button className="btn sm ghost" aria-label={`Move ${r.name} up`} disabled={i === 0} onClick={() => move(i, -1)}>▲</button>
+                <button className="btn sm ghost" aria-label={`Move ${r.name} down`} disabled={i === rows.length - 1} onClick={() => move(i, 1)}>▼</button>
+              </div></td>
+              <td><strong>{i + 1}. {r.name}</strong></td><td>{status(r)}</td>
               <td className="num"><Live value={r.votes} /></td><td className="num">{r.jurors_scored}/{data.jurors.length}</td>
               <td><div className="row" style={{ justifyContent: 'flex-end' }}>
                 <button className="btn sm ghost" onClick={() => act('admin_set_screen', { _screen: 'pitch', _team: r.id })}>Show on screen</button>
@@ -150,7 +163,7 @@ function Order({ data, t, act, secs, setSecs }) {
               </div></td>
             </tr>
           ))}
-          {!data.team_rows.length && <tr><td colSpan="5" className="muted">Add teams below to get started.</td></tr>}
+          {!rows.length && <tr><td colSpan="6"className="muted">Add teams below to get started.</td></tr>}
         </tbody>
       </table></div>
       <p className="muted small">For each team: Show on screen, let them pitch, Open voting, then Reveal. Moving to another team closes any open voting.</p>
