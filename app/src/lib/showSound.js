@@ -10,12 +10,12 @@ export const MOMENTS = [
   ['drumroll', 'Reveal: drumroll'], ['judge', "Reveal: each judge's score"], ['riser', 'Build-up before the final score'],
   ['finalHit', 'Final score lands'], ['applause', 'Applause'], ['fanfare', 'Leaderboard fanfare'], ['ambient', 'Welcome screen ambience'],
 ];
-// free recordings: CC0, public domain, or CC BY / BY-SA with credit (see public/sounds/CREDITS.md)
+// CC0 / public-domain recordings (see public/sounds/CREDITS.md)
 export const RECORDED = {
   votingStart: { file: 'gong.ogg', label: 'Real gong', offset: 0.25 }, // skip 0.28 s of silence
-  drumroll: { file: 'dhak-roll.ogg', label: 'Dhak roll (Durga Puja)' },
+  drumroll: { file: 'drumroll.ogg', label: 'Real snare drumroll' },
   applause: { file: 'applause.wav', label: 'Real applause' },
-  fanfare: { file: 'dhol-bhangra.ogg', label: 'Dhol (Johnny Kalsi)', duration: 8 },
+  fanfare: { file: 'fanfare.mp3', label: 'US Air Force Band fanfare', offset: 2.7, duration: 8 },
 };
 export const DEFAULT_PICKS = { suspense: 'gen', tick: 'gen', heartbeat: 'gen', votingStart: 'rec', locked: 'gen', voteDrip: 'gen',
   pitch: 'gen', transition: 'gen', drumroll: 'rec', judge: 'gen', riser: 'gen', finalHit: 'gen', applause: 'rec', fanfare: 'rec', ambient: 'off' };
