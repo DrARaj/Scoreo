@@ -12,13 +12,12 @@ export const MOMENTS = [
 ];
 // recordings: CC0, public domain, CC BY with credit, or made for this show (see public/sounds/CREDITS.md)
 export const RECORDED = {
-  votingStart: { file: 'drama-score.mp3', label: 'Drama score', db: -5 }, // ~5 dB louder than the other recordings
-  drumroll: { file: 'trailer-pulses.ogg', label: 'Cinematic trailer pulses' },
+  suspense: { file: 'drama-loop.ogg', label: 'Drama score (loops for the whole vote)', db: -14 }, // ~35% volume, under the ticks
   applause: { file: 'applause.wav', label: 'Real applause' },
   fanfare: { file: 'running-fanfare.ogg', label: 'Running Fanfare (Kevin MacLeod)' },
 };
-export const DEFAULT_PICKS = { suspense: 'gen', tick: 'gen', heartbeat: 'gen', votingStart: 'rec', locked: 'gen', voteDrip: 'gen',
-  pitch: 'gen', transition: 'gen', drumroll: 'rec', judge: 'gen', riser: 'gen', finalHit: 'gen', applause: 'rec', fanfare: 'rec', ambient: 'off' };
+export const DEFAULT_PICKS = { suspense: 'rec', tick: 'gen', heartbeat: 'gen', votingStart: 'off', locked: 'gen', voteDrip: 'gen',
+  pitch: 'gen', transition: 'gen', drumroll: 'off', judge: 'gen', riser: 'gen', finalHit: 'gen', applause: 'rec', fanfare: 'rec', ambient: 'off' };
 const GEN = { suspense: S.suspense, tick: S.tick, heartbeat: S.heartbeat, votingStart: S.votingStart, locked: S.locked, voteDrip: S.voteDrip,
   pitch: S.pitchSting, transition: S.whoosh, drumroll: S.drumroll, judge: S.judgeChime, riser: S.riser, finalHit: S.finalHit,
   applause: S.applauseSynth, fanfare: S.fanfare, ambient: S.ambient };
@@ -52,6 +51,7 @@ export function createDirector() {
   }
   return {
     play,
+    picked: pick,
     setConfig(sound, customMoments = []) {
       cfg = { ...cfg, ...(sound || {}) };
       S.setVolume(cfg.volume ?? 0.8);
@@ -103,7 +103,7 @@ export function useShowSound(state, shown, left) {
     prevKind.current = shown.kind;
   }, [shown?.key, unlocked]); // eslint-disable-line
 
-  // voting: opening sting, suspense bed that intensifies, ticks, heartbeat, lock stinger
+  // voting: optional opening gong, suspense bed that intensifies, ticks, heartbeat, lock stinger
   const v = useRef({ team: null, last: null, votes: 0, dripAt: 0, lockedFor: null });
   useEffect(() => {
     if (!unlocked || shown?.kind !== 'voting' || !t) return;
@@ -111,7 +111,7 @@ export function useShowSound(state, shown, left) {
     if (s.team !== t.id) Object.assign(s, { team: t.id, last: null, votes: t.votes, lockedFor: null });
     const open = left > 0;
     if (open && !d.hasLoop('suspense')) {
-      if (s.last === null) { d.play('votingStart'); d.startLoop('suspense', 1.2); } else d.startLoop('suspense'); // re-opened / extended
+      if (s.last === null) { d.play('votingStart'); d.startLoop('suspense', d.picked('votingStart') === 'off' ? 0 : 1.2); } else d.startLoop('suspense'); // re-opened / extended
       s.lockedFor = null;
     }
     if (open && left !== s.last) {

@@ -48,9 +48,9 @@
 
 | Moment | Default |
 |---|---|
-| Voting: drama-score sting, suspense music that speeds up, tick every second, heartbeat in the last 10 s, "lock" stinger, pluck as votes arrive | sting recorded, rest generated |
+| Voting: drama-score music looping for the whole vote, tick every second, heartbeat in the last 10 s, "lock" stinger, pluck as votes arrive | drama score recorded, rest generated |
 | "Now pitching" sting, screen-change whoosh | generated |
-| Reveal: drumroll, a rising chime per judge, build-up, final hit, applause | drumroll + applause recorded, rest generated |
+| Reveal: a rising chime per judge, build-up, final hit, applause | applause recorded, rest generated |
 | Leaderboard fanfare | recorded |
 | Welcome-screen ambience | off |
 

@@ -34,7 +34,7 @@ const dispose = (seconds, ...nodes) => setTimeout(() => nodes.forEach((n) => n.d
 
 // ---------------------------------------------------------------- one-shots
 export function tick(accent = false) {
-  const s = out(new Tone.MembraneSynth({ pitchDecay: 0.008, octaves: 2, envelope: { attack: 0.001, decay: 0.07, sustain: 0 } }), 0.03, accent ? -6 : -12);
+  const s = out(new Tone.MembraneSynth({ pitchDecay: 0.008, octaves: 2, envelope: { attack: 0.001, decay: 0.07, sustain: 0 } }), 0.03, accent ? 0 : -6); // loud enough to cut through the voting music
   s.triggerAttackRelease(accent ? 'C6' : 'G5', '32n');
   dispose(1, s);
 }

@@ -27,8 +27,8 @@ Gloock, Alegreya and Alegreya Sans (`app/src/fonts/`), from Google Fonts, under 
 
 ## Sounds
 
-- `app/public/sounds/`: 1 CC0 recording from Wikimedia Commons, 1 original sound made for this show, 1 sound
-  made by the event organiser, and "Running Fanfare" by Kevin MacLeod (incompetech.com), CC BY 4.0. Per-file sources:
+- `app/public/sounds/`: 1 CC0 recording from Wikimedia Commons, 1 sound made by the event organiser, and
+  "Running Fanfare" by Kevin MacLeod (incompetech.com), CC BY 4.0. Per-file sources:
   [CREDITS.md](app/public/sounds/CREDITS.md).
 - `app/public/sound-lab/`: 103 alternatives for the sound lab (96 CC0, 7 public domain), from
   [Kenney](https://kenney.nl) and Wikimedia Commons. Per-file licence and source: `manifest.json` in that folder.

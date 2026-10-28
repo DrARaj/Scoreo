@@ -47,7 +47,7 @@ with sync_playwright() as p:
     for k in tokens: rpc('jury_submit', _token=k, _team=team, _scores=[7, 6, 8, 7])
     time.sleep(14)
     n = names()
-    ok('votingStart' in n and 'suspense' in n, 'voting opens with its sting, then the suspense music')
+    ok('suspense' in n, 'voting music starts as voting opens')
     ok(n.count('tick') >= 10, f'a tick every second of the countdown ({n.count("tick")} ticks)')
     ok(n.count('heartbeat') >= 8, f'heartbeat in the last 10 seconds ({n.count("heartbeat")} beats)')
     ok('voteDrip' in n, 'incoming votes play the soft pluck')
@@ -62,12 +62,12 @@ with sync_playwright() as p:
     lock_at = next(e['at'] for e in log() if e['m'] == 'locked'); stamp_at = next(e['at'] for e in vis if e['k'] == 'stamp')
     ok(abs(lock_at - stamp_at) <= 80, f'the "lock" stinger plays as the Locked stamp appears ({abs(lock_at - stamp_at)} ms apart)')
     rec = {e['m']: e['c'] for e in log()}
-    ok(rec.get('votingStart') == 'rec', 'voting opens with the recorded drama score (default pick)')
+    ok(rec.get('suspense') == 'rec' and 'votingStart' not in rec, 'voting music is the looping drama score; no opening gong (default picks)')
 
     before = len(log())
     rpc('admin_reveal', _pass=P); time.sleep(13)
     r = names()[before:]
-    ok(r[:1] == ['drumroll'], f'reveal starts with the drumroll ({r[:3]})')
+    ok(r[:1] == ['judge'] and 'drumroll' not in r, f'reveal has no drumroll; starts with the judges ({r[:3]})')
     ok(r.count('judge') == 6, f'one chime per judge (6 judges -> {r.count("judge")} chimes)')
     ok('riser' in r and 'finalHit' in r and 'applause' in r, 'build-up, final hit and applause play')
     ok(r.index('riser') < r.index('finalHit') < r.index('applause'), 'in the right order: build-up -> final hit -> applause')
@@ -85,7 +85,7 @@ with sync_playwright() as p:
     host.get_by_label('Sound for Applause').select_option('off'); time.sleep(1.5)
     ok(rpc('get_state')['event']['sound']['picks'].get('applause') == 'off', 'host can turn a single moment off')
     row = host.locator('tr', has_text='Leaderboard fanfare')
-    row.locator('input[type=file]').set_input_files(os.path.join(ROOT, 'app', 'public', 'sounds', 'drama-score.mp3')); time.sleep(2)
+    row.locator('input[type=file]').set_input_files(os.path.join(ROOT, 'app', 'public', 'sounds', 'applause.wav')); time.sleep(2)
     st = rpc('get_state')['event']
     ok('fanfare' in st['custom_sounds'] and st['sound']['picks'].get('fanfare') == 'custom', 'uploading a file makes that moment use it')
     row.get_by_text('▶ Preview').click(); time.sleep(1)
