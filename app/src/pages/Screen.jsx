@@ -326,7 +326,7 @@ function Board({ teams }) {
   );
 }
 
-// The podium: third place, a pause, the runner-up, a drumroll, then the winner with the gold sparks and the fanfare.
+// The podium: third place, a pause, the runner-up, a build-up, then the winner with the gold sparks and the fanfare.
 // Same order as the leaderboard (highest final first; a tie goes to the higher jury score). Fewer than three revealed: shows what there is.
 const PLACES = ['Winner', 'Runner-up', 'Third place'];
 const PLACE_CLS = ['first', 'second', 'third'];

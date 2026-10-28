@@ -90,16 +90,6 @@ export function whoosh(duration = 0.7) {
   dispose(duration + 1.5, noise, filter, env);
 }
 
-export function drumroll(duration = 2.4) { // snare roll that swells
-  const f = new Tone.Filter(1500, 'highpass');
-  const s = new Tone.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.001, decay: 0.06, sustain: 0 } }).connect(f);
-  out(f, 0.15); s.volume.value = -14;
-  const t = Tone.now(), step = 0.042, n = Math.floor(duration / step);
-  for (let i = 0; i < n; i++) s.triggerAttackRelease('64n', t + i * step, 0.25 + 0.75 * (i / n));
-  dispose(duration + 1, s, f);
-}
-
-const BELLS = ['E5', 'G5', 'A5', 'B5', 'D6', 'E6', 'G6', 'A6'];
 export function judgeChime(i = 0) {
   const b = out(new Tone.FMSynth({ harmonicity: 3.01, modulationIndex: 14, envelope: { attack: 0.001, decay: 1.6, sustain: 0, release: 1 },
     modulationEnvelope: { attack: 0.002, decay: 0.4, sustain: 0 } }), 0.35, -14);

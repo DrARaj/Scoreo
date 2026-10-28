@@ -110,7 +110,7 @@ with sync_playwright() as p:
 
     host.get_by_text('Screen: winners').click()
     expect(screen.locator('.pod.first')).to_contain_text('HealthBot', timeout=8000)
-    expect(screen.locator('.pod.first')).to_be_visible(timeout=15000)  # the winner rises last, after the drumroll
+    expect(screen.locator('.pod.first')).to_be_visible(timeout=15000)  # the winner rises last, after the build-up
     screen.wait_for_timeout(1500)
     screen.screenshot(path=f'{SHOTS}/11b-screen-winners.png')
 

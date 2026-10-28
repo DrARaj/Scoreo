@@ -67,7 +67,9 @@ with sync_playwright() as p:
     before = len(log())
     rpc('admin_reveal', _pass=P); time.sleep(13)
     r = names()[before:]
-    ok(r[:1] == ['judge'] and 'drumroll' not in r, f'reveal has no drumroll; starts with the judges ({r[:3]})')
+    ok(r[:1] == ['riser'] and 'drumroll' not in r and r.count('riser') == 2, f'reveal opens with the build-up, no drumroll ({r[:3]})')
+    first = [e for e in log()[before:]]; bar = next(e['at'] for e in first if e['m'] == 'judge') - next(e['at'] for e in first if e['m'] == 'riser')
+    ok(1900 <= bar <= 2500, f'the first build-up lasts while the audience score counts up ({bar} ms, built for 2200)')
     ok(r.count('judge') == 6, f'one chime per judge (6 judges -> {r.count("judge")} chimes)')
     ok('riser' in r and 'finalHit' in r and 'applause' in r, 'build-up, final hit and applause play')
     ok(r.index('riser') < r.index('finalHit') < r.index('applause'), 'in the right order: build-up -> final hit -> applause')

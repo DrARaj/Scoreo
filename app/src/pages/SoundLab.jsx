@@ -12,9 +12,8 @@ const MOMENTS = [
   { id: 'locked', title: 'Time up, votes locked', when: 'When the countdown hits zero.', gen: [['locked', '"Lock" stinger (generated)']] },
   { id: 'pitch', title: '"Now pitching"', when: 'When a team is put on screen.', gen: [['pitchSting', 'Brass sting (generated)']] },
   { id: 'transition', title: 'Screen change', when: 'A soft whoosh as one screen slides to the next.', gen: [['whoosh', 'Whoosh (generated)']] },
-  { id: 'drumroll', title: 'Reveal: drumroll', when: 'While the audience score bar grows.', gen: [['drumroll', 'Snare roll (generated)']] },
   { id: 'judge', title: "Reveal: each judge's score", when: 'As each judge card appears (the generated bell climbs in pitch per judge).', gen: [['judgeChime', 'Rising bell (generated)']] },
-  { id: 'riser', title: 'Build-up before the final score', when: 'New idea: tension rises for ~1.5 s just before the final number.', gen: [['riser', 'Riser (generated)']] },
+  { id: 'riser', title: 'Build-up before the final score', when: 'Tension rises as the audience score counts up, again just before the final number, and before the winner.', gen: [['riser', 'Riser (generated)']] },
   { id: 'finalHit', title: 'Final score lands', when: 'The big moment, with the gold sparks.', gen: [['finalHit', 'Impact + cymbal + chord (generated)']] },
   { id: 'applause', title: 'Applause', when: 'Right after the final score.', gen: [['applauseSynth', 'Applause (generated, rough)']] },
   { id: 'fanfare', title: 'Leaderboard fanfare', when: 'When the standings appear.', gen: [['fanfare', 'Brass fanfare (generated)']] },
@@ -22,7 +21,7 @@ const MOMENTS = [
   { id: 'ambient', title: 'Welcome screen ambience', when: 'Very soft pad behind the QR screen (can be left off).', loop: true, gen: [['ambient', 'Soft pad (generated)']] },
 ];
 const DEFAULTS = { suspense: 'gen:suspense', tick: 'gen:tick', heartbeat: 'gen:heartbeat', votingStart: 'gen:votingStart', locked: 'gen:locked',
-  pitch: 'gen:pitchSting', transition: 'gen:whoosh', drumroll: 'gen:drumroll', judge: 'gen:judgeChime', riser: 'gen:riser',
+  pitch: 'gen:pitchSting', transition: 'gen:whoosh', judge: 'gen:judgeChime', riser: 'gen:riser',
   finalHit: 'gen:finalHit', applause: 'gen:applauseSynth', fanfare: 'gen:fanfare', voteDrip: 'gen:voteDrip', ambient: 'off' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -79,7 +78,7 @@ export default function SoundLab() {
     stopAll(); setBusy('reveal'); counters.current.judge = 0;
     try {
     await play('transition', picks.transition); await sleep(900);
-    await play('drumroll', picks.drumroll); await sleep(2400);
+    await play('riser', picks.riser, 2.2); await sleep(2400);
     for (let i = 0; i < 6; i++) { await play('judge', picks.judge, i); await sleep(450); }
     await sleep(500);
     await play('riser', picks.riser); await sleep(1600);

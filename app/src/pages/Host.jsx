@@ -415,8 +415,7 @@ function SoundSettings({ ev, act }) {
     const loop = m === 'suspense' || m === 'ambient';
     if (loop) { preview.current.startLoop(m); setTimeout(() => preview.current.stopLoop(m, 1), 6000); return; }
     const arg = m === 'judge' ? 3 : m === 'voteDrip' ? 120 : m === 'tick' ? true : undefined;
-    const ctl = await preview.current.play(m, arg);
-    if (m === 'drumroll') setTimeout(() => ctl?.stop?.(0.4), 2500);
+    await preview.current.play(m, arg);
   }
   function upload(m, file) {
     if (!file) return;

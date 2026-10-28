@@ -7,7 +7,7 @@ export const MOMENTS = [
   ['suspense', 'Voting music (speeds up as time runs out)'], ['tick', 'Clock tick every second'], ['heartbeat', 'Heartbeat in the last 10 seconds'],
   ['votingStart', 'Voting opens'], ['locked', 'Time up, votes locked'], ['voteDrip', 'Votes coming in'],
   ['pitch', '"Now pitching"'], ['transition', 'Screen change whoosh'],
-  ['drumroll', 'Reveal: drumroll'], ['judge', "Reveal: each judge's score"], ['riser', 'Build-up before the final score'],
+  ['judge', "Reveal: each judge's score"], ['riser', 'Build-up (as the audience score shows, before the final score, before the winner)'],
   ['finalHit', 'Final score lands'], ['applause', 'Applause'], ['fanfare', 'Leaderboard fanfare'], ['ambient', 'Welcome screen ambience'],
 ];
 // recordings: CC0, public domain, CC BY with credit, or made for this show (see public/sounds/CREDITS.md)
@@ -17,9 +17,9 @@ export const RECORDED = {
   fanfare: { file: 'running-fanfare.ogg', label: 'Running Fanfare (Kevin MacLeod)' },
 };
 export const DEFAULT_PICKS = { suspense: 'rec', tick: 'gen', heartbeat: 'gen', votingStart: 'off', locked: 'gen', voteDrip: 'gen',
-  pitch: 'gen', transition: 'gen', drumroll: 'off', judge: 'gen', riser: 'gen', finalHit: 'gen', applause: 'rec', fanfare: 'rec', ambient: 'off' };
+  pitch: 'gen', transition: 'gen', judge: 'gen', riser: 'gen', finalHit: 'gen', applause: 'rec', fanfare: 'rec', ambient: 'off' };
 const GEN = { suspense: S.suspense, tick: S.tick, heartbeat: S.heartbeat, votingStart: S.votingStart, locked: S.locked, voteDrip: S.voteDrip,
-  pitch: S.pitchSting, transition: S.whoosh, drumroll: S.drumroll, judge: S.judgeChime, riser: S.riser, finalHit: S.finalHit,
+  pitch: S.pitchSting, transition: S.whoosh, judge: S.judgeChime, riser: S.riser, finalHit: S.finalHit,
   applause: S.applauseSynth, fanfare: S.fanfare, ambient: S.ambient };
 const LOOPS = new Set(['suspense', 'ambient']);
 
@@ -137,25 +137,23 @@ export function useShowSound(state, shown, left) {
   const transition = (from, to) => { if (unlocked && from && from !== to && to !== 'reveal' && to !== 'winners') d.play('transition', 0.85); };
 
   // reveal timeline hooks (called by the Reveal scene at each step)
-  const drum = useRef(null);
   const reveal = {
-    async onPhase(n, judges = 0) {
+    onPhase(n, judges = 0) {
       if (!unlocked) return;
-      if (n === 1) drum.current = await d.play('drumroll', 2.2);                    // exactly as long as the bars grow
-      if (n === 2) { drum.current?.stop?.(0.4); drum.current = null; for (let i = 0; i < judges; i++) setTimeout(() => d.play('judge', i), i * 350); }
+      if (n === 1) d.play('riser', 2.2);                                                // peaks as the audience score finishes counting
+      if (n === 2) for (let i = 0; i < judges; i++) setTimeout(() => d.play('judge', i), i * 350);
       if (n === 3) d.play('riser', judges || 2.1);                                     // peaks as the final score lands
     },
     onFinal() { if (!unlocked) return; d.play('finalHit'); setTimeout(() => d.play('applause'), 150); },
   };
-  // winners podium (called by the Winners scene): a chime for third and second, a drumroll, then the winner
+  // winners podium (called by the Winners scene): a chime for third and second, a build-up, then the winner
   const podium = {
-    async onStep(step) {
+    onStep(step) {
       if (!unlocked) return;
       if (step === 'third') d.play('judge', 0);
       if (step === 'second') d.play('judge', 2);
-      if (step === 'roll') drum.current = await d.play('drumroll', 3);
+      if (step === 'roll') d.play('riser', 3);                                         // peaks as the winner rises
       if (step === 'first') {
-        drum.current?.stop?.(0.3); drum.current = null;
         d.play('finalHit'); setTimeout(() => d.play('applause'), 150); setTimeout(() => d.play('fanfare'), 900);
       }
     },
