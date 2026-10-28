@@ -10,12 +10,12 @@ export const MOMENTS = [
   ['drumroll', 'Reveal: drumroll'], ['judge', "Reveal: each judge's score"], ['riser', 'Build-up before the final score'],
   ['finalHit', 'Final score lands'], ['applause', 'Applause'], ['fanfare', 'Leaderboard fanfare'], ['ambient', 'Welcome screen ambience'],
 ];
-// CC0 / public-domain recordings (see public/sounds/CREDITS.md)
+// recordings: CC0, public domain, CC BY with credit, or made for this show (see public/sounds/CREDITS.md)
 export const RECORDED = {
-  votingStart: { file: 'gong.ogg', label: 'Real gong', offset: 0.25 }, // skip 0.28 s of silence
-  drumroll: { file: 'drumroll.ogg', label: 'Real snare drumroll' },
+  votingStart: { file: 'drama-score.mp3', label: 'Drama score', db: -5 }, // ~5 dB louder than the other recordings
+  drumroll: { file: 'trailer-pulses.ogg', label: 'Cinematic trailer pulses' },
   applause: { file: 'applause.wav', label: 'Real applause' },
-  fanfare: { file: 'fanfare.mp3', label: 'US Air Force Band fanfare', offset: 2.7, duration: 8 },
+  fanfare: { file: 'running-fanfare.ogg', label: 'Running Fanfare (Kevin MacLeod)' },
 };
 export const DEFAULT_PICKS = { suspense: 'gen', tick: 'gen', heartbeat: 'gen', votingStart: 'rec', locked: 'gen', voteDrip: 'gen',
   pitch: 'gen', transition: 'gen', drumroll: 'rec', judge: 'gen', riser: 'gen', finalHit: 'gen', applause: 'rec', fanfare: 'rec', ambient: 'off' };
@@ -45,7 +45,7 @@ export function createDirector() {
     if (!cfg.enabled || c === 'off') return null;
     log.push({ at: Date.now(), m, c });
     try {
-      if (c === 'rec' && RECORDED[m]) { const r = RECORDED[m]; return await S.playFile('sounds/' + r.file, { loop: LOOPS.has(m), offset: r.offset, duration: r.duration }); }
+      if (c === 'rec' && RECORDED[m]) { const r = RECORDED[m]; return await S.playFile('sounds/' + r.file, { loop: LOOPS.has(m), db: r.db, offset: r.offset, duration: r.duration }); }
       if (c === 'custom') { const url = await customUrl(m); if (url) return await S.playFile(url, { loop: LOOPS.has(m) }); }
       return GEN[m](arg); // generated (also the fallback when a recording or upload is missing)
     } catch (e) { console.warn('sound failed', m, e); return null; }
@@ -103,7 +103,7 @@ export function useShowSound(state, shown, left) {
     prevKind.current = shown.kind;
   }, [shown?.key, unlocked]); // eslint-disable-line
 
-  // voting: gong, suspense bed that intensifies, ticks, heartbeat, lock stinger
+  // voting: opening sting, suspense bed that intensifies, ticks, heartbeat, lock stinger
   const v = useRef({ team: null, last: null, votes: 0, dripAt: 0, lockedFor: null });
   useEffect(() => {
     if (!unlocked || shown?.kind !== 'voting' || !t) return;

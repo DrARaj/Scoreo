@@ -1,11 +1,11 @@
 # Sound credits
 
-Recorded sounds used by the projector. All are free to use at a public event: CC0 or public domain,
-checked file by file on Wikimedia Commons. Every other sound in the show is generated live (original, Tone.js, MIT).
+Recorded sounds used by the projector. All are free to use at a public event: CC0, public domain or CC BY (credited
+below), or made for this show. Every other sound in the show is original: generated live (Tone.js, MIT) or, where marked, made for this show.
 
 | File | Used for | Licence | Source |
 |---|---|---|---|
-| `gong.ogg` | Voting opens | CC0 | https://commons.wikimedia.org/wiki/File%3AGong_or_bell_vibrant_%28short%29.ogg |
-| `drumroll.ogg` | Reveal drumroll | CC0 | https://commons.wikimedia.org/wiki/File%3ADrum_Roll_Intro.ogg |
+| `drama-score.mp3` | Voting opens | Made by the event organiser (Dr Ankit Raj) | own work |
+| `trailer-pulses.ogg` | Reveal drumroll | Original, made for Pitch Poll (no licence needed) | generated with numpy for this show |
 | `applause.wav` | Applause after the final score | CC0 | https://commons.wikimedia.org/wiki/File%3A277021_sandermotions_applause-2.wav |
-| `fanfare.mp3` | Leaderboard fanfare (an 8-second excerpt is played) | Public domain | https://commons.wikimedia.org/wiki/File%3ACeremonial_Fanfare_-_Concert_Band_-_United_States_Air_Force_Heritage_of_America_Band.mp3 |
+| `running-fanfare.ogg` | Leaderboard fanfare (the last 8.5 s of the piece, level-matched) | CC BY 4.0: "Running Fanfare" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0 License, http://creativecommons.org/licenses/by/4.0/ | https://incompetech.com/music/royalty-free/mp3-royaltyfree/Running%20Fanfare.mp3 |
