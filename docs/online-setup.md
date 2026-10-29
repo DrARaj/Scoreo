@@ -35,7 +35,7 @@ password. Re-run it after every Pitch Poll update, so the online database matche
 ## 3. Publish
 
 Go to [app.netlify.com/drop](https://app.netlify.com/drop) and drag the `dist` folder onto the page. Netlify gives
-the site a permanent `https://acies26-vote.netlify.app` address. It also applies the security headers in `dist/_headers`.
+the site a permanent `https://phic2026-vote.netlify.app` address. It also applies the security headers in `dist/_headers`.
 
 To update the site later, see [Automatic updates from GitHub](#automatic-updates-from-github) (or, without GitHub,
 run `npm run build` and drag `dist` onto the site's **Deploys** page).
@@ -56,7 +56,7 @@ called "Load test". (A team that still has votes can't be deleted, hence this or
 
 ## 5. Set up the event
 
-Open `https://acies26-vote.netlify.app/host.html` and log in with `change-me`. **First**, open **New event and archives** and
+Open `https://phic2026-vote.netlify.app/host.html` and log in with `change-me`. **First**, open **New event and archives** and
 change the host password (8+ characters, a new one you choose; not your Supabase password). Then fill in the event
 settings, **Teams** and **Jury**, and **Print jury cards**. The cards keep working because the online address never
 changes.

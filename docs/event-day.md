@@ -22,9 +22,9 @@ Pick one setup. Online with a backup laptop is recommended for 500 people.
 
 1. **Backup laptop:** double-click **Start Backup Laptop** in this folder, type the host password, and keep the
    black window open. It copies the online event every 5 s.
-2. **Projector laptop** (any laptop): open `https://acies26-vote.netlify.app/screen.html`, press **F** for full screen
+2. **Projector laptop** (any laptop): open `https://phic2026-vote.netlify.app/screen.html`, press **F** for full screen
    (that key press also turns the sound on).
-3. **Host** (laptop or phone): open `https://acies26-vote.netlify.app/host.html`.
+3. **Host** (laptop or phone): open `https://phic2026-vote.netlify.app/host.html`.
 4. Run the show (below).
 
 ### If the online site goes down
