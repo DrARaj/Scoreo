@@ -250,20 +250,22 @@ function Reveal({ t, weight, sound }) {
       const tl = gsap.timeline();
       tl.from('.s-eyebrow, .s-team', { y: 50, autoAlpha: 0, stagger: 0.12, duration: r ? 0.01 : 0.6, ease: 'power4.out' })
         .to({}, { duration: r ? 0 : 0.6 }) // stillness before the numbers
-        .call(() => { setPhase(1); sound?.onPhase(1); })
+        .addLabel('build') // one long build-up runs from here until the final score lands
+        .call(() => { setPhase(1); sound?.onPhase(1, 0, r ? 0 : tl.labels.land - tl.labels.build); })
         .to('.bar .fill', { width: (i, el) => el.dataset.w + '%', duration: r ? 0.01 : 2.2, ease: 'power3.out' })
         .call(() => { setPhase(2); sound?.onPhase(2, t.jury.length); })
         .from('.judge', { y: 40, autoAlpha: 0, stagger: r ? 0 : 0.35, duration: r ? 0.01 : 0.5, ease: 'back.out(1.5)' })
         .to({}, { duration: r ? 0 : 0.7 }) // the dramatic comma
-        .call(() => { setPhase(3); sound?.onPhase(3, r ? 0 : VERDICT_IN + LAND_AFTER); }) // build-up peaks as the score lands
+        .call(() => setPhase(3))
         .from('.verdict > div', { y: 60, autoAlpha: 0, stagger: 0.15, duration: r ? 0.01 : 0.6, ease: 'power4.out' })
+        .addLabel('land', '+=' + LAND_AFTER) // the final score lands: the build-up peaks here
         .call(() => {
           sound?.onFinal();
           const f = ref.current?.querySelector('.final b'), box = ref.current?.getBoundingClientRect();
           if (!f || !box || r) return;
           const b = f.getBoundingClientRect();
           for (let i = 0; i < 3; i++) setTimeout(() => spark.current?.spark(b.left - box.left + b.width / 2, b.top - box.top + b.height / 2), i * 180);
-        }, null, '+=' + LAND_AFTER);
+        }, null, 'land');
     }, ref);
     return () => ctx.revert();
   }, []);

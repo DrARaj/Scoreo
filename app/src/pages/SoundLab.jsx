@@ -13,7 +13,7 @@ const MOMENTS = [
   { id: 'pitch', title: '"Now pitching"', when: 'When a team is put on screen.', gen: [['pitchSting', 'Brass sting (generated)']] },
   { id: 'transition', title: 'Screen change', when: 'A soft whoosh as one screen slides to the next.', gen: [['whoosh', 'Whoosh (generated)']] },
   { id: 'judge', title: "Reveal: each judge's score", when: 'As each judge card appears (the generated bell climbs in pitch per judge).', gen: [['judgeChime', 'Rising bell (generated)']] },
-  { id: 'riser', title: 'Build-up before the final score', when: 'Tension rises as the audience score counts up, again just before the final number, and before the winner.', gen: [['riser', 'Riser (generated)']] },
+  { id: 'riser', title: 'Build-up before the final score', when: 'One long build-up from the audience score to the final number (and before the winner).', gen: [['riser', 'Riser (generated)']] },
   { id: 'finalHit', title: 'Final score lands', when: 'The big moment, with the gold sparks.', gen: [['finalHit', 'Impact + cymbal + chord (generated)']] },
   { id: 'applause', title: 'Applause', when: 'Right after the final score.', gen: [['applauseSynth', 'Applause (generated, rough)']] },
   { id: 'fanfare', title: 'Leaderboard fanfare', when: 'When the standings appear.', gen: [['fanfare', 'Brass fanfare (generated)']] },
@@ -78,10 +78,9 @@ export default function SoundLab() {
     stopAll(); setBusy('reveal'); counters.current.judge = 0;
     try {
     await play('transition', picks.transition); await sleep(900);
-    await play('riser', picks.riser, 2.2); await sleep(2400);
+    await play('riser', picks.riser, 7.2); await sleep(2400); // one build-up, peaking on the final hit
     for (let i = 0; i < 6; i++) { await play('judge', picks.judge, i); await sleep(450); }
-    await sleep(500);
-    await play('riser', picks.riser); await sleep(1600);
+    await sleep(2100);
     await play('finalHit', picks.finalHit); await sleep(250);
     await play('applause', picks.applause); await sleep(4500);
     await play('fanfare', picks.fanfare);

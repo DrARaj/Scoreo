@@ -7,7 +7,7 @@ export const MOMENTS = [
   ['suspense', 'Voting music (speeds up as time runs out)'], ['tick', 'Clock tick every second'], ['heartbeat', 'Heartbeat in the last 10 seconds'],
   ['votingStart', 'Voting opens'], ['locked', 'Time up, votes locked'], ['voteDrip', 'Votes coming in'],
   ['pitch', '"Now pitching"'], ['transition', 'Screen change whoosh'],
-  ['judge', "Reveal: each judge's score"], ['riser', 'Build-up (as the audience score shows, before the final score, before the winner)'],
+  ['judge', "Reveal: each judge's score"], ['riser', 'Build-up from the audience score to the final score (and before the winner)'],
   ['finalHit', 'Final score lands'], ['applause', 'Applause'], ['fanfare', 'Leaderboard fanfare'], ['ambient', 'Welcome screen ambience'],
 ];
 // recordings: CC0, public domain, CC BY with credit, or made for this show (see public/sounds/CREDITS.md)
@@ -138,11 +138,10 @@ export function useShowSound(state, shown, left) {
 
   // reveal timeline hooks (called by the Reveal scene at each step)
   const reveal = {
-    onPhase(n, judges = 0) {
+    onPhase(n, judges = 0, build = 0) {
       if (!unlocked) return;
-      if (n === 1) d.play('riser', 2.2);                                                // peaks as the audience score finishes counting
+      if (n === 1 && build > 0.5) d.play('riser', build); // one build-up under bars, judges and verdict; peaks as the final score lands
       if (n === 2) for (let i = 0; i < judges; i++) setTimeout(() => d.play('judge', i), i * 350);
-      if (n === 3) d.play('riser', judges || 2.1);                                     // peaks as the final score lands
     },
     onFinal() { if (!unlocked) return; d.play('finalHit'); setTimeout(() => d.play('applause'), 150); },
   };
