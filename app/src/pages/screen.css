@@ -111,6 +111,9 @@
   font-size: min(3vmin, calc(32vmin / var(--rows))); /* biggest figure (1.55em) still fits its row */ overflow: hidden; }
 .board li.head { background: none; border: 0; color: var(--cream); font: 700 2.6vmin var(--sans); }
 .board li.first { background: var(--gold-grad); color: #021a2b; border: 0; box-shadow: 0 1vmin 4vmin rgba(230,192,131,.35); }
+/* final standings: the winner's row is a little taller and larger than the rest */
+.board.final { grid-template-rows: 4vmin 1.6fr repeat(var(--rest), minmax(0, 1fr)); }
+.board.final li.first { font-size: calc(1.35 * min(3vmin, calc(32vmin / var(--rows)))); }
 .board .rank { font: 400 1.45em/1 var(--display); }
 .board .name { font: 400 1.35em/1 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .board .n { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }

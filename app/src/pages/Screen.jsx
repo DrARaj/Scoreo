@@ -308,13 +308,13 @@ function Board({ teams }) {
     return () => ctx.revert();
   }, [ranked.map((x) => x.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div ref={ref} className="s-board" style={{ '--rows': Math.max(ranked.length, 6) }}>
+    <div ref={ref} className="s-board" style={{ '--rows': Math.max(ranked.length, 6), '--rest': Math.max(ranked.length, 6) - 1 }}>
       <div className="board-title">
         <h1>Leaderboard</h1>
         <p>{leftCount ? `Standings so far, ${leftCount} ${leftCount === 1 ? 'team' : 'teams'} still to pitch` : 'Final standings'}</p>
       </div>
       {!ranked.length && <p className="s-empty">Each team appears here once its result is revealed.</p>}
-      <ol className="board">
+      <ol className={'board' + (!leftCount && ranked.length ? ' final' : '')}>
         <li className="head"><span>Rank</span><span>Team</span><span className="n">Jury</span><span className="n">Audience</span><span className="n">Final score</span></li>
         {ranked.map((x, i) => (
           <li key={x.id} className={i === 0 ? 'first' : ''}>
