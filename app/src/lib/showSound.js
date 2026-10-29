@@ -12,7 +12,7 @@ export const MOMENTS = [
 ];
 // recordings: CC0, public domain, CC BY with credit, or made for this show (see public/sounds/CREDITS.md)
 export const RECORDED = {
-  suspense: { file: 'drama-loop.ogg', label: 'Drama score (loops for the whole vote)', db: -14 }, // ~35% volume, under the ticks
+  suspense: { file: 'drama-loop.ogg', label: 'Drama score (loops for the whole vote)', db: -17 }, // ~25% volume, under the ticks
   applause: { file: 'applause.wav', label: 'Real applause' },
   fanfare: { file: 'running-fanfare.ogg', label: 'Running Fanfare (Kevin MacLeod)' },
 };
