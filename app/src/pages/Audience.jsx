@@ -28,7 +28,8 @@ export default function Audience() {
   let view = 'loading';
   if (!configured) view = 'setup';
   else if (state) {
-    if (!t || ev.screen === 'idle') view = 'wait';
+    if (ev.jury_weight === 100) view = 'jury'; // round 2: scored by the jury only, no voting
+    else if (!t || ev.screen === 'idle') view = 'wait';
     else if (t.my_vote !== null) view = 'voted';
     else if (t.opened_at && left > 0) view = pending === null ? 'vote' : 'confirm';
     else view = t.opened_at ? 'closed' : 'pitch';
@@ -56,6 +57,11 @@ export default function Audience() {
           <section className="card" ref={stage} key={view}>
             {view === 'setup' && <><h1 data-in>Not set up yet</h1><p data-in>The organiser still needs to connect this page to the database (config.js).</p></>}
             {view === 'loading' && <p data-in className="center"><span className="pulse-dot" />Connecting…</p>}
+            {view === 'jury' && <div className="center">
+              <p data-in className="eyebrow">Jury round</p>
+              <BlurText text="This round is scored by the jury only" className="team-name mid" animateBy="words" delay={120} />
+              <p data-in className="muted small">There is no audience voting this time. Thank you for joining us. Watch the big screen for the verdicts.</p>
+            </div>}
             {view === 'wait' && <div className="center">
               <p data-in className="eyebrow">Stay with us</p>
               <BlurText text="Waiting for the next pitch" className="team-name" animateBy="words" delay={120} />

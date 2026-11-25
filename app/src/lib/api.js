@@ -90,24 +90,21 @@ export function useNow(ms = 250) {
 }
 
 // Branded QR (the "Leaf" style the organisers picked): soft square modules in navy, leaf-shaped finder eyes with gold
-// centres, the ACIES mark in a gold-ringed circle, and a 2-module quiet zone inside the code. Level H (30% recovery)
-// covers the cleared centre; the style was checked with the ZXing decoder at several sizes and with blur.
+// centres, and a 2-module quiet zone inside the code. Plain centre (no logo): every module is kept. Level H (30% recovery)
+// was kept as is; the style was checked with the ZXing decoder at several sizes and with blur.
 const NAVY = '#03314f', GOLD = '#a8742f';
 export function qrSvg(text) {
   const qr = qrcode(0, 'H'); qr.addData(text); qr.make();
-  const n = qr.getModuleCount(), q = 2, S = n + 2 * q, c = n / 2, k = n * 0.34, hole = k / 2 + 0.6; // k: logo circle
+  const n = qr.getModuleCount(), q = 2, S = n + 2 * q;
   const inEye = (r, col) => (r < 7 && col < 7) || (r < 7 && col >= n - 7) || (r >= n - 7 && col < 7);
   let dots = '';
   for (let r = 0; r < n; r++) for (let col = 0; col < n; col++)
-    if (qr.isDark(r, col) && !inEye(r, col) && Math.hypot(r + .5 - c, col + .5 - c) >= hole)
+    if (qr.isDark(r, col) && !inEye(r, col))
       dots += `<rect x="${col + q + .08}" y="${r + q + .08}" width=".84" height=".84" rx=".26"/>`;
   const leaf = ([r, col]) => { const x = col + q, y = r + q; return `<path fill="${NAVY}" fill-rule="evenodd" d="M${x} ${y}h4.5a2.5 2.5 0 0 1 2.5 2.5v4.5h-4.5a2.5 2.5 0 0 1 -2.5 -2.5z M${x + 1} ${y + 1}v3.5a1.5 1.5 0 0 0 1.5 1.5h3.5v-3.5a1.5 1.5 0 0 0 -1.5 -1.5z"/>` +
     `<path fill="${GOLD}" d="M${x + 2} ${y + 2}h2a1 1 0 0 1 1 1v2h-2a1 1 0 0 1 -1 -1z"/>`; };
-  const im = k * 0.84, at = q + c - im / 2;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${S} ${S}" style="display:block;width:100%;height:auto">` +
-    `<rect width="${S}" height="${S}" fill="#fff"/><g fill="${NAVY}">${dots}</g>${[[0, 0], [0, n - 7], [n - 7, 0]].map(leaf).join('')}` +
-    `<circle cx="${q + c}" cy="${q + c}" r="${k / 2 + .15}" fill="#fff" stroke="${GOLD}" stroke-width=".22"/>` +
-    `<image href="${pageUrl('brand/alpha.svg')}" x="${at}" y="${at}" width="${im}" height="${im}"/></svg>`;
+    `<rect width="${S}" height="${S}" fill="#fff"/><g fill="${NAVY}">${dots}</g>${[[0, 0], [0, n - 7], [n - 7, 0]].map(leaf).join('')}</svg>`;
 }
 // The code in a navy frame with a label underneath (projector: "Scan to vote"; jury cards: the judge's name, escaped
 // by the caller). Sized in em, so the container's font-size sets the label size; inline styles so it prints anywhere.

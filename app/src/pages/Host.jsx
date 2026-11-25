@@ -8,7 +8,7 @@ import * as S from '../lib/sounds.js';
 import { downloadRecord } from '../lib/record.js';
 import sans800 from '../fonts/AlegreyaSans-800.woff2?url';
 
-const MODES = { idle: 'Screen: welcome + QR', pitch: 'Screen: now pitching', reveal: 'Screen: result', leaderboard: 'Screen: leaderboard', winners: 'Screen: winners' };
+const MODES = { idle: 'Screen: welcome + QR', idleJury: 'Screen: welcome', pitch: 'Screen: now pitching', reveal: 'Screen: result', leaderboard: 'Screen: leaderboard', winners: 'Screen: winners' };
 
 export default function Host() {
   const [pass, setPass] = useState(() => sessionStorage.getItem('pp_host') || '');
@@ -39,21 +39,22 @@ export default function Host() {
 
   const { data, state } = live;
   const t = state.team, mode = state.event.screen, open = isOpen(t);
+  const juryOnly = state.event.jury_weight === 100; // round 2: no audience, so no audience counts or QR prompts
   return (
     <>
       <Masthead title={state.event.title} sub="Host control" wide />
-      <LiveBar t={t} mode={mode} open={open} judges={data.jurors.length} act={act} secs={secs}
+      <LiveBar juryOnly={juryOnly} t={t} mode={mode} open={open} judges={data.jurors.length} act={act} secs={secs}
         allRevealed={data.team_rows.length > 0 && data.team_rows.every((r) => r.revealed)} />
       <main className="wrap wide">
         {pass === 'change-me' && <div className="card" style={{ borderColor: 'var(--danger, #b3261e)' }}><strong>Change the host password before the event.</strong> Pitch Poll can be opened from the internet, so anyone who guesses <code>change-me</code> could control the show. Change it under "New event and archives".</div>}
-        <Order data={data} t={t} act={act} secs={secs} setSecs={setSecs} />
+        <Order juryOnly={juryOnly} data={data} t={t} act={act} secs={secs} setSecs={setSecs} />
         <details className="card"><summary>Teams</summary><Teams key={'t' + version} rows={data.team_rows} act={act} bump={bump} /></details>
         <details className="card"><summary>Jury</summary><Jurors data={data} act={act} bump={bump} /></details>
         <details className="card"><summary>Sound</summary><SoundSettings ev={state.event} act={act} /></details>
         <details className="card"><summary>Event, branding and scoring</summary><EventForm key={'e' + version} ev={data.event} act={act} bump={bump} /></details>
         <details className="card"><summary>Records and host log</summary><Records data={data} pass={pass} /></details>
         <details className="card"><summary>New event and archives</summary><Danger act={act} setPass={setPass} bump={bump} pass={pass} /></details>
-        <p className="small"><a href="results.html" target="_blank">Public results page</a> · <a href="./" target="_blank">Audience voting page</a> · <a href="screen.html" target="_blank">Big screen</a></p>
+        <p className="small"><a href="results.html" target="_blank">Public results page</a> · {juryOnly ? null : <><a href="./" target="_blank">Audience voting page</a> · </>}<a href="screen.html" target="_blank">Big screen</a></p>
       </main>
     </>
   );
@@ -88,10 +89,10 @@ function nextStep(t, mode, open, allRevealed, act, secs) {
   return null;
 }
 
-function LiveBar({ t, mode, open, judges, act, secs, allRevealed }) {
+function LiveBar({ juryOnly, t, mode, open, judges, act, secs, allRevealed }) {
   const ref = useEnter((t?.id ?? '') + mode, { x: 0, y: -10 });
   const left = t ? secondsLeft(t.closes_at) : 0;
-  const label = mode === 'voting' ? (open ? 'Voting is open' : 'Voting closed') : MODES[mode];
+  const label = mode === 'voting' ? (open ? 'Voting is open' : 'Voting closed') : (juryOnly && mode === 'idle' ? MODES.idleJury : MODES[mode]);
   const next = nextStep(t, mode, open, allRevealed, act, secs);
   return (
     <div style={{ position: 'sticky', top: 0, zIndex: 5, background: 'var(--brand)', color: '#fff', padding: '12px 0', boxShadow: '0 8px 24px -12px rgba(0,0,0,.5)' }}>
@@ -100,7 +101,7 @@ function LiveBar({ t, mode, open, judges, act, secs, allRevealed }) {
           <div data-in>
             <span className="small" style={{ color: 'var(--cream)' }}>{label}</span>
             <h2 style={{ color: '#fff', margin: 0 }}>{t ? t.name : 'No team selected'}</h2>
-            {t && <span className="small" style={{ color: 'var(--cream)' }}><Live value={t.votes} /> audience votes · <Live value={t.jury_done} />/{judges} judges scored{t.revealed ? ' · revealed' : ''}</span>}
+            {t && <span className="small" style={{ color: 'var(--cream)' }}>{juryOnly ? null : <><Live value={t.votes} /> audience votes · </>}<Live value={t.jury_done} />/{judges} judges scored{t.revealed ? ' · revealed' : ''}</span>}
           </div>
           {open && <div data-in style={{ background: '#fff', borderRadius: 99, padding: 3 }}><Ring left={left} /></div>}
         </div>
@@ -110,7 +111,7 @@ function LiveBar({ t, mode, open, judges, act, secs, allRevealed }) {
           {t?.revealed && mode !== 'reveal' && <button className="btn sm" style={btnLive} onClick={() => act('admin_reveal')}>Show result again</button>}
           <span className="host-gap" />
           {['idle', 'leaderboard', 'winners'].map((m) => (
-            <button key={m} className="btn sm" style={mode === m ? btnOn : btnLive} onClick={() => act('admin_set_screen', { _screen: m })}>{MODES[m]}</button>
+            <button key={m} className="btn sm" style={mode === m ? btnOn : btnLive} onClick={() => act('admin_set_screen', { _screen: m })}>{juryOnly && m === 'idle' ? MODES.idleJury : MODES[m]}</button>
           ))}
           {open && <button className="btn sm host-danger" onClick={() => confirm('Close voting now? Phones stop accepting votes at once.') && act('admin_close_now', {}, 'Voting closed')}>Close voting now</button>}
         </div>
@@ -126,7 +127,7 @@ function status(t) {
   return <span className="pill">Not started</span>;
 }
 
-function Order({ data, t, act, secs, setSecs }) {
+function Order({ juryOnly, data, t, act, secs, setSecs }) {
   const ref = useEnter(data.team_rows.length);
   const cur = t?.id;
   const rows = data.team_rows;
@@ -144,7 +145,7 @@ function Order({ data, t, act, secs, setSecs }) {
         <label className="row small" style={{ margin: 0, fontWeight: 400 }}>Voting time
           <input type="number" min="5" max="900" value={secs} onChange={(e) => setSecs(+e.target.value)} style={{ width: '6rem' }} /> s</label></div>
       <div className="scroll-x"><table ref={ref}>
-        <thead><tr><th>Order</th><th>Team</th><th>Status</th><th className="num">Audience</th><th className="num">Judges</th><th /></tr></thead>
+        <thead><tr><th>Order</th><th>Team</th><th>Status</th>{!juryOnly && <th className="num">Audience</th>}<th className="num">Judges</th><th /></tr></thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={r.id} data-in style={r.id === cur ? { background: 'color-mix(in oklab, var(--gold) 16%, transparent)' } : undefined}>
@@ -153,7 +154,7 @@ function Order({ data, t, act, secs, setSecs }) {
                 <button className="btn sm ghost" aria-label={`Move ${r.name} down`} disabled={i === rows.length - 1} onClick={() => move(i, 1)}>▼</button>
               </div></td>
               <td><strong>{i + 1}. {r.name}</strong></td><td>{status(r)}</td>
-              <td className="num"><Live value={r.votes} /></td><td className="num">{r.jurors_scored}/{data.jurors.length}</td>
+              {!juryOnly && <td className="num"><Live value={r.votes} /></td>}<td className="num">{r.jurors_scored}/{data.jurors.length}</td>
               <td><div className="row" style={{ justifyContent: 'flex-end' }}>
                 <button className="btn sm ghost" onClick={() => act('admin_set_screen', { _screen: 'pitch', _team: r.id })}>Show on screen</button>
                 <button className="btn sm" disabled={r.revealed} onClick={() => {
@@ -214,7 +215,7 @@ function Jurors({ data, act, bump }) {
   function print() {
     const w = window.open('', '_blank');
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    // the event credits in one line, in their usual order and proportions; ACIES 2026 written under its mark as on the screens
+    // the event credits (the CREDITS list) in one line, in their usual order and proportions, as on the screens
     const logos = `<div class="lr">${CREDITS.map((g) => g.logos.map(([src, alt, aspect, weight]) => {
       const img = `<img src="${pageUrl(src)}" alt="${esc(alt)}" style="height:${Math.round(44 * weight / Math.sqrt(aspect))}px">`;
       return g.name ? `<span class="lk">${img}<span>${esc(g.name)}</span></span>` : img;
@@ -326,7 +327,7 @@ function Records({ data, pass }) {
   }
   return (
     <>
-      <p className="muted small">One Excel file with four sheets: final standings, every judge's scores, every audience ballot (each phone shown as an anonymous code) and the host log. Formatted with the event logos, ready to print or share. Covers revealed teams.</p>
+      <p className="muted small">One Excel file with {data.event.jury_weight === 100 ? 'three' : 'four'} sheets: final standings, every judge's scores, {data.event.jury_weight === 100 ? '' : 'every audience ballot (each phone shown as an anonymous code) '}and the host log. Formatted with the event logos, ready to print or share. Covers revealed teams.</p>
       <div className="row">
         <button className="btn gold" onClick={excel} disabled={busy}>{busy ? 'Preparing…' : 'Download record (Excel)'}</button>
       </div>

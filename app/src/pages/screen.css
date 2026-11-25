@@ -12,13 +12,16 @@
 .scr .credits-core { flex-wrap: nowrap; }
 .scr-top .credits { font-size: 8.5vmin; } /* projector: big enough to read from the back rows */
 /* welcome screen: the labelled credits rail, centred along the bottom */
-.s-credits { position: fixed; left: 0; right: 0; bottom: 4.5vmin; z-index: 3; display: flex; justify-content: center; }
+.s-credits { position: fixed; left: 0; right: 0; bottom: 4.5vmin; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 3.5vmin; }
+.s-round { display: flex; align-items: center; gap: 3.5vmin; margin: 0; font: 800 6vmin/1 var(--sans); letter-spacing: .18em; color: var(--gold-hi); }
+.s-round i { width: 16vmin; height: 2px; background: linear-gradient(90deg, transparent, var(--gold)); }
+.s-round i:last-child { background: linear-gradient(90deg, var(--gold), transparent); }
 .s-credits .credits { font-size: min(14vmin, calc((100vw - 6vmin) / 10.6)); } /* fits 4:3 projectors too */
 .mini-qr { display: flex; align-items: center; gap: 1.6vmin; font: 700 2.8vmin var(--sans); color: var(--cream); }
 .mini-qr i { display: block; width: 14vmin; background: #fff; border-radius: 1vmin; line-height: 0; padding: .4vmin; }
 .scr-stage { position: fixed; inset: 18vmin 5vmin 5vmin; z-index: 2; display: flex; flex-direction: column; justify-content: center; }
 .scr-stage:has(.s-board), .scr-stage:has(.s-winners) { justify-content: flex-start; }
-.scr-stage:has(.s-idle) { inset: 2vmin 5vmin 36vmin; } /* sits higher, clear of the logo plate */
+.scr-stage:has(.s-idle) { inset: 2vmin 5vmin 48vmin; } /* sits higher, clear of the logo plate */
 .s-eyebrow { font: 700 3vmin/1.2 var(--sans); letter-spacing: .02em; color: var(--cream); opacity: .85; margin: 0 0 1vmin; }
 .s-team { font: 400 12vmin/.95 var(--display); color: #fff; margin: 0; letter-spacing: -0.01em; }
 .s-pitch { font: 400 3.4vmin/1.35 var(--sans); color: #d5dee6; margin-top: 2vmin; max-width: 62ch; }
@@ -158,6 +161,7 @@
 .scr-title { padding-left: 1.2vmin; border-left: 2px solid rgba(230,192,131,.45); min-width: 0; max-width: 60vmin; } /* keeps a long tagline in a balanced two-line column */
 .scr-title strong { display: block; font: 800 3.6vmin/1.05 var(--sans); letter-spacing: -.01em; color: #fff; text-wrap: balance; }
 .scr-title span { display: block; margin-top: .7vmin; font: 600 1.9vmin/1.25 var(--sans); letter-spacing: .03em; color: var(--gold-hi); text-wrap: balance; }
+.scr-title em { display: block; margin-top: .5vmin; font: 800 1.6vmin/1.2 var(--sans); letter-spacing: .14em; color: var(--cream); }
 .s-vote .s-eyebrow { font: 500 italic 3.6vmin/1.2 var(--serif); letter-spacing: 0; color: var(--gold-hi); opacity: 1; }
 .s-vote .ring-lg b, .s-vote .bar .val, .s-vote .counts b { font-family: var(--display); font-weight: 400; letter-spacing: 0; }
 /* the figure sits right after the bar, not pushed to the far edge */

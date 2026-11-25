@@ -13,7 +13,9 @@ functions (`/rest/v1/rpc/…`), so the same build runs in both modes. Only `conf
 
 - Audience: each phone scores a team 0–10. Audience score = average × 10 (out of 100).
 - Jury: each judge's total ÷ maximum × 100, averaged over the judges who scored.
-- Final = jury × weight + audience × (100 − weight). The weight defaults to 75% jury and is editable by the host.
+- Final = jury × weight + audience × (100 − weight). The weight defaults to 100% jury (round 2: jury only, see
+  [round-2.md](round-2.md)) and is editable by the host. At 100 the audience page, QR, counts and columns are hidden
+  and `cast_vote` refuses audience votes; below 100 the audience works as before (round 1 used 75%).
 
 ## Rules the database enforces (not just the screens)
 
@@ -27,7 +29,7 @@ functions (`/rest/v1/rpc/…`), so the same build runs in both modes. Only `conf
 - Every host action is logged with a timestamp. Exports show each phone as an anonymous code, not its id.
 
 **Limits:** a phone keeps its id in the browser, so clearing the browser or using a second phone allows another
-vote. That is why the audience counts for 25% by default. Anyone holding the host password or a jury card can act
+vote. That is why round 1 let the audience count for only 25%, and round 2 not at all. Anyone holding the host password or a jury card can act
 as the host or that judge, so keep them private.
 
 ## Why phones poll

@@ -19,7 +19,7 @@ create table if not exists app.event (
   logo_url      text,
   color_primary text not null default '#03314f',
   color_accent  text not null default '#c9965e',
-  jury_weight   int  not null default 75 check (jury_weight between 0 and 100),
+  jury_weight   int  not null default 100 check (jury_weight between 0 and 100),
   criteria      jsonb not null default
     '[{"name":"Innovation","max":10},{"name":"Public-health impact","max":10},{"name":"Feasibility","max":10},{"name":"Scalability","max":10}]',
   current_team  int,
@@ -131,6 +131,10 @@ drop function if exists public.cast_vote(int, uuid, boolean);
 alter table app.jurors add column if not exists designation text;
 alter table app.jurors add column if not exists institution text;
 drop function if exists public.admin_save_juror(text, int, text);
+-- Round 2: scored by the jury only (jury_weight 100). An existing database is moved to 100 once; the marker column
+-- stops every later deploy from undoing a weight the host sets on purpose.
+alter table app.event add column if not exists jury_only_r2 boolean default false;
+update app.event set jury_weight = 100, jury_only_r2 = true where id = 1 and jury_only_r2 is not true;
 
 -- ---------- votes are append-only --------------------------------------
 -- Nobody (not even the host functions) can edit or delete a vote.
@@ -321,6 +325,7 @@ begin
      or t.opened_at is null or now() >= t.closes_at then
     raise exception 'voting is closed';
   end if;
+  if (select jury_weight from event) = 100 then raise exception 'this round is scored by the jury only'; end if;
   insert into audience_votes (team_id, device_id, score) values (_team, _device, _score)
     on conflict do nothing;
   return case when found then 'ok' else 'already' end;

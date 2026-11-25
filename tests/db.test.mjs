@@ -30,6 +30,14 @@ const j1 = await rpc('admin_save_juror', P, null, 'Dr. One');
 const j2 = await rpc('admin_save_juror', P, null, 'Dr. Two');
 const tokens = Object.fromEntries((await rpc('admin_get', P)).jurors.map((j) => [j.id, j.token]));
 
+// Round 2 is jury only: a fresh database starts at weight 100. The audience-vote tests below need a mix, so they set 75.
+const setWeight = async (w) => {
+  const e = (await rpc('get_results')).event;
+  await rpc('admin_set_event', P, e.title, e.subtitle, null, null, null, w, JSON.stringify(e.criteria));
+};
+assert.equal((await rpc('get_results')).event.jury_weight, 100, 'default is jury only');
+await setWeight(75);
+
 test('anon cannot touch tables directly', async () => {
   await db.exec('set role anon');
   try {
@@ -260,6 +268,12 @@ test('upgrading an Invest/Pass database archives its votes first', async () => {
   const arch = (await old.query(`select votes, snapshot -> 'audience' -> 0 ->> 'vote' as v from app.archive`)).rows;
   assert.deepEqual(arch, [{ votes: 1, v: 'Invest' }]);
   await old.query(`select public.admin_open_voting('change-me', $1, 60)`, [t]);
+  assert.equal((await old.query(`select jury_weight from app.event`)).rows[0].jury_weight, 100, 'round 2: upgraded to jury only');
+  await assert.rejects(old.query(`select public.cast_vote($1, gen_random_uuid(), 6)`, [t]), /jury only/);
+  // a weight the host sets afterwards survives the next deploy (the upgrade is one-time)
+  await old.query(`update app.event set jury_weight = 75 where id = 1`);
+  await old.exec(readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'));
+  assert.equal((await old.query(`select jury_weight from app.event`)).rows[0].jury_weight, 75);
   assert.equal((await old.query(`select public.cast_vote($1, gen_random_uuid(), 6) as v`, [t])).rows[0].v, 'ok');
   assert.equal((await old.query(`select subtitle from app.event`)).rows[0].subtitle, 'Shark Tank-style Innovation Challenge');
 });
@@ -317,4 +331,18 @@ test('the laptop backup copy carries the whole event: cards, votes, scores, pass
   assert.ok(nt > Math.max(...b.team_rows.map((t) => t.id)), 'new ids continue after the copied ones');
   await rejects(lap.query('delete from app.audience_votes'), /votes are final/);
   await rpc('admin_set_custom_sound', P, 'gong', null, null);
+});
+
+test('jury only (weight 100): audience votes refused, final equals the jury score', async () => {
+  await setWeight(100);
+  const t = await rpc('admin_save_team', P, null, 'JuryOnly', '', null);
+  await rpc('admin_open_voting', P, t, 60);
+  await rejects(rpc('cast_vote', t, dev(), 5), /jury only/);
+  assert.equal((await rpc('get_state', null)).team.votes, 0);
+  await rpc('jury_submit', tokens[j1], t, JSON.stringify([10, 10, 10, 5]));   // 35/40
+  await rpc('jury_submit', tokens[j2], t, JSON.stringify([5, 5, 5, 5]));      // 20/40
+  await rpc('admin_close_now', P);
+  await rpc('admin_reveal', P);
+  const r = (await rpc('get_results')).teams.find((x) => x.id === t);
+  assert.equal(r.final, 68.75);                                                // (87.5% + 50%) / 2, no audience share
 });

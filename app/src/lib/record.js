@@ -2,11 +2,13 @@
 // One workbook, four sheets: Standings, Jury scores, Audience ballots, Host log. Used for this session and for archives.
 // exceljs is loaded only when someone clicks download.
 
+import { ROUND } from '../ui.jsx';
+
 const NAVY = 'FF03314F', GOLD = 'FFC9965E', GOLD_DARK = 'FF8A5D2B', INK = 'FF1F2A33', MUTED = 'FF5B6B78';
 const ZEBRA = 'FFF7F4EE', WINNER = 'FFF3DFB5', LINE = 'FFDDD5C6';
 const FONT = 'Calibri';
-// logo files with their width/height ratio, in the order they appear on the event credits; ACIES 2026 is written under its mark
-const LOGOS = [['brand/iiph.png', 1.71], ['brand/phgtbi.png', 2.45], ['brand/sghi.svg', 1.25], ['brand/nsphi.png', 1.89], ['brand/alpha.svg', 1.33, 'ACIES 2026']];
+// logo files with their width/height ratio, in the order they appear on the event credits (a third entry would be written under its mark)
+const LOGOS = [['brand/iiph.png', 1.71], ['brand/phgtbi.png', 2.45], ['brand/sghi.svg', 1.25], ['brand/nsphi.png', 1.89]];
 const LOGO_H = 54; // px
 
 // All logos (PNG and SVG) drawn side by side onto one canvas: Excel gets a single PNG strip, so nothing can overlap.
@@ -60,7 +62,7 @@ function sheet(wb, logos, ev, { name, heading, note, cols, rows, highlight }) {
   if (logos) ws.addImage(wb.addImage({ base64: logos.base64, extension: 'png' }), { tl: { col: 0.1, row: 0.1 }, ext: { width: logos.w, height: logos.h } });
   // rows 2 to 5: event title, subtitle, what this sheet is (gold rule under it), an optional note
   Object.assign(band(2, 30), { value: ev.title || 'Pitch Poll', font: { name: FONT, size: 20, bold: true, color: { argb: NAVY } }, alignment: { vertical: 'bottom' } });
-  Object.assign(band(3, 18), { value: ev.subtitle || '', font: { name: FONT, size: 12, italic: true, color: { argb: GOLD_DARK } } });
+  Object.assign(band(3, 18), { value: `${ev.subtitle || ''} · ${ROUND}`, font: { name: FONT, size: 12, italic: true, color: { argb: GOLD_DARK } } });
   Object.assign(band(4, 24), {
     value: { richText: [{ text: heading, font: { name: FONT, size: 13, bold: true, color: { argb: INK } } },
       { text: `      Record generated ${stamp()}`, font: { name: FONT, size: 10, color: { argb: MUTED } } }] },
@@ -98,6 +100,7 @@ export async function downloadRecord(rec, fileLabel) {
   const [{ default: ExcelJS }, logos] = await Promise.all([import('exceljs'), logoStrip()]);
   const ev = rec.event || {};
   const w = ev.jury_weight ?? 75;
+  const juryOnly = w === 100; // round 2: no audience columns or ballots sheet
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Pitch Poll';
   wb.title = `${ev.title || 'Pitch Poll'} record`;
@@ -107,13 +110,17 @@ export async function downloadRecord(rec, fileLabel) {
   const rest = rec.teams.filter((t) => !t.revealed);
   sheet(wb, logos, ev, {
     name: 'Standings', heading: 'Final standings',
-    note: `Final score = Jury × ${w}% + Audience × ${100 - w}%. Audience = average phone score (0 to 10) × 10. Jury = each judge's total as a % of the maximum, averaged. A tie goes to the higher jury score.`,
+    note: juryOnly
+      ? `Final score = Jury score. Jury = each judge's total as a % of the maximum, averaged. A tie goes to the higher jury score.`
+      : `Final score = Jury × ${w}% + Audience × ${100 - w}%. Audience = average phone score (0 to 10) × 10. Jury = each judge's total as a % of the maximum, averaged. A tie goes to the higher jury score.`,
     cols: [
       { header: 'Rank', key: 'rank', width: 8, align: 'center' },
       { header: 'Team', key: 'team', width: 30 },
-      { header: 'Audience votes', key: 'votes', width: 14, align: 'center' },
-      { header: 'Average score (0 to 10)', key: 'avg', width: 20, align: 'center', fmt: '0.00' },
-      { header: 'Audience (out of 100)', key: 'aud', width: 19, align: 'center', fmt: '0.0' },
+      ...(juryOnly ? [] : [
+        { header: 'Audience votes', key: 'votes', width: 14, align: 'center' },
+        { header: 'Average score (0 to 10)', key: 'avg', width: 20, align: 'center', fmt: '0.00' },
+        { header: 'Audience (out of 100)', key: 'aud', width: 19, align: 'center', fmt: '0.0' },
+      ]),
       { header: 'Jury (out of 100)', key: 'jury', width: 16, align: 'center', fmt: '0.0' },
       { header: 'Judges scored', key: 'judges', width: 14, align: 'center' },
       { header: 'Final score', key: 'final', width: 14, align: 'center', fmt: '0.00' },
@@ -142,7 +149,7 @@ export async function downloadRecord(rec, fileLabel) {
   });
 
   // Audience ballots: one row per phone vote. Phones are anonymous codes.
-  sheet(wb, logos, ev, {
+  if (!juryOnly) sheet(wb, logos, ev, {
     name: 'Audience ballots', heading: 'Audience ballots',
     note: 'One row per phone. Each phone is shown as an anonymous code, so no one can be identified.',
     cols: [
