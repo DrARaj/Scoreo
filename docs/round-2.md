@@ -1,5 +1,12 @@
 # Round 2: jury-only scoring
 
+## Where round 2 lives
+
+- Supabase project `phic2026-round2` (https://amuumfbvjrjoptonmgja.supabase.co), separate from round 1's database.
+- Round 1 stays on branch `master` with its own database, at phic2026-vote.netlify.app.
+- The round-2 website is a separate Netlify site. Update it by dragging the `pitch-poll-round2-site` folder onto that site's Deploys page.
+- The GitHub schema Action runs only for `master`. Schema changes for round 2 are pasted into the round-2 project's SQL Editor by hand.
+
 Round 2 of the Public Health Innovation Challenge is scored by the jury only: jury weight 100%, no audience voting.
 The same five judges as round 1 (judges and their cards survive "Start new event").
 
