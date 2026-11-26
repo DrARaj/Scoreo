@@ -49,7 +49,8 @@ a { color: var(--petrol); }
 
 /* masthead: brochure-style navy band, the partner logos on a white plate above the title */
 .mast { position: relative; background: var(--brand); color: #fff; padding: 12px 0 46px; overflow: hidden; }
-.mast-row { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; position: relative; z-index: 1; }
+.mast-row { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; position: relative; z-index: 1; }
+h1, h2, h3 { text-wrap: balance; }
 /* partner credits (ui.jsx Credits). font-size is the size unit: every logo height and gap is in em.
    Two layers with concentric corners: a gold rim (shell) around a warm paper plate (core). */
 .credits { --pad: .12em; font-size: 46px; padding: var(--pad); border-radius: .42em; max-width: 100%; flex: none;
@@ -76,8 +77,9 @@ a { color: var(--petrol); }
 .waves { position: absolute; left: 0; right: 0; width: 100%; pointer-events: none; }
 .waves.bottom { bottom: -1px; height: 44px; }
 #root { min-height: 100vh; display: flex; flex-direction: column; }
-.foot { position: relative; margin-top: auto; padding: 70px 0 18px; color: var(--cream); background: linear-gradient(transparent 60px, var(--brand) 60px); }
+.foot { position: relative; margin-top: auto; padding: 92px 0 20px; color: var(--cream); background: linear-gradient(transparent 60px, var(--brand) 60px); }
 .foot .waves.top { top: 0; height: 90px; }
+.foot .wrap { position: relative; z-index: 1; text-wrap: balance; } /* the footer line sits above the wave, never under it */
 
 .card { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg);
   padding: 22px 20px; margin: 18px 0; box-shadow: 0 1px 0 rgba(3,49,79,.04), 0 12px 32px -18px rgba(3,49,79,.25); }
@@ -93,11 +95,11 @@ a { color: var(--petrol); }
 .btn.gold { background: var(--gold-grad); color: var(--navy-950); }
 .btn.ghost { background: transparent; color: var(--brand); border-color: var(--line); }
 .btn.danger { background: var(--danger); }
-.btn.sm { min-height: 40px; padding: 8px 12px; font-size: .95rem; }
+.btn.sm { min-height: 44px; padding: 8px 12px; font-size: .95rem; }
 
 input, textarea, select { font: inherit; color: var(--ink); background: var(--surface); border: 2px solid var(--line);
   border-radius: var(--r); padding: 10px 12px; width: 100%; min-height: 46px; }
-input:focus, textarea:focus { border-color: var(--petrol); outline: none; }
+input:focus, textarea:focus, select:focus { border-color: var(--petrol); outline: none; box-shadow: 0 0 0 3px color-mix(in oklab, var(--petrol) 22%, transparent); }
 label { display: block; font-weight: 700; margin: 12px 0 6px; }
 
 .toast-host { position: fixed; left: 0; right: 0; bottom: 18px; display: grid; justify-items: center; gap: 8px; z-index: 50; pointer-events: none; }
@@ -184,7 +186,7 @@ input[type=range] { padding: 0; min-height: 40px; border: 0; background: transpa
 .mast.compact .credits-core { flex-wrap: nowrap; padding: .16em .2em; }
 .mast.compact .cr-group, .mast.compact .cr-group:not(.org) { flex: 1 1 auto; margin: 0; padding: 0 .18em; border-top: 0; }
 .mast.compact .cr-group.org + .cr-group, .mast.compact .cr-group + .cr-group { border-left: 1px solid rgba(3,49,79,.12); }
-.mast.compact .mast-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.mast.compact .mast-title { display: flex; align-items: baseline; justify-content: center; gap: 10px; min-width: 0; max-width: 100%; }
 .mast.compact .mast-title .round { margin-top: 0; white-space: nowrap; }
 .mast.compact strong { font-size: 1.1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -198,3 +200,43 @@ table.review { margin: 8px 0 4px; text-align: left; }
 .host-next { min-height: 48px; padding: 10px 22px; font-size: 1.1rem; box-shadow: 0 6px 18px -8px rgba(230,192,131,.8); }
 .host-gap { flex: 1; }
 .btn.host-danger { background: transparent; color: #ffd9d3; border-color: #ff8a73; margin-left: 12px; }
+
+/* ---------- host: event settings, laid out in groups, with a live preview beside them ---------- */
+.ev-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(20rem, 27rem); gap: 32px; align-items: start; }
+@media (max-width: 1100px) { .ev-form { grid-template-columns: minmax(0, 1fr); } }
+.ev-form fieldset { border: 0; border-top: 1px solid var(--line); margin: 0 0 20px; padding: 16px 0 0; min-width: 0; }
+.ev-form legend { font: 800 .78rem/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--petrol); padding: 0 10px 0 0; }
+.ev-grid { display: grid; gap: 16px 20px; grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr)); align-items: start; }
+.field { min-width: 0; }
+.field label { margin: 0 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.field input, .field select, .field textarea { width: 100%; }
+fieldset > .field { margin-top: 16px; }
+.hint { margin: 6px 0 0; font-size: .85rem; line-height: 1.4; color: var(--muted); text-wrap: pretty; }
+.formula { margin: 16px 0 0; padding: 10px 14px; border-radius: 10px; font-size: .92rem; line-height: 1.45; text-wrap: pretty;
+  background: color-mix(in oklab, var(--gold) 14%, transparent); border-left: 3px solid var(--gold); }
+input[type=color] { height: 48px; padding: 4px 6px; cursor: pointer; }
+.ev-preview { position: sticky; top: 132px; }
+.pv-label { font: 800 .74rem/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+/* the welcome page at 16:9; screen.css is sized in vmin, and 1vmin of a 16:9 screen = 0.5625cqw of its width */
+.pv-screen { --u: .5625cqw; container-type: inline-size; position: relative; aspect-ratio: 16 / 9; overflow: hidden; margin: 0 0 22px;
+  border-radius: 12px; color: #f6f1e7; box-shadow: 0 14px 30px -18px rgba(1,12,22,.8), 0 0 0 1px rgba(3,49,79,.15);
+  background: radial-gradient(90% 80% at 80% 20%, #0a5a85 0%, transparent 60%), radial-gradient(70% 60% at 10% 100%, rgba(201,150,94,.45), transparent 60%), #021a2b; }
+.pv-text { position: absolute; left: calc(5 * var(--u)); top: calc(6 * var(--u)); right: calc(46 * var(--u)); }
+.pv-screen:not(:has(.pv-qr)) .pv-text { right: calc(5 * var(--u)); }
+.pv-text h1 { font: 400 calc(10 * var(--u))/.98 var(--display); color: #fff; margin: 0 0 calc(1.4 * var(--u)); }
+.pv-sub { font: 500 italic calc(4.6 * var(--u))/1.15 var(--serif); color: var(--gold-hi); margin: 0; }
+.pv-welcome { font: 700 calc(2.7 * var(--u))/1.2 var(--sans); letter-spacing: .04em; color: var(--cream); margin: calc(4.4 * var(--u)) 0 0; }
+.pv-theme { font: 500 italic calc(2.7 * var(--u))/1.35 var(--serif); color: #c9d4de; margin: calc(.8 * var(--u)) 0 0; }
+.pv-qr { position: absolute; right: calc(5 * var(--u)); top: calc(6 * var(--u)); width: calc(34 * var(--u)); text-align: center; }
+.pv-qr i { display: block; background: #fff; border-radius: calc(2 * var(--u)); padding: calc(2 * var(--u)); line-height: 0; box-shadow: 0 0 0 calc(.6 * var(--u)) #e6c083; }
+.pv-qr i svg { display: block; width: 100%; height: auto; }
+.pv-qr span { display: block; margin-top: calc(2.2 * var(--u)); font: 400 calc(4.4 * var(--u))/1 var(--display); color: #fff; }
+.pv-credits { position: absolute; left: 0; right: 0; bottom: calc(4.5 * var(--u)); display: flex; flex-direction: column; align-items: center; gap: calc(3.5 * var(--u)); }
+.pv-round { display: flex; align-items: center; gap: calc(3.5 * var(--u)); margin: 0; font: 800 calc(6 * var(--u))/1 var(--sans); letter-spacing: .18em; color: var(--gold-hi); }
+.pv-round i { width: calc(16 * var(--u)); height: 1px; background: linear-gradient(90deg, transparent, var(--gold)); }
+.pv-round i:last-child { background: linear-gradient(90deg, var(--gold), transparent); }
+.pv-credits .credits { font-size: min(calc(14 * var(--u)), calc((100cqw - 6 * var(--u)) / 10.6)); max-width: 94%; }
+.pv-phone { width: 360px; max-width: 100%; margin: 0 auto; border-radius: 26px; overflow: hidden; border: 8px solid #0d1b26; background: var(--paper);
+  box-shadow: 0 14px 30px -18px rgba(1,12,22,.8); }
+.pv-phone .mast .credits { width: 100%; font-size: 30px; }
+.pv-gap { text-align: center; color: var(--muted); padding: 6px 0 2px; }

@@ -476,3 +476,44 @@ test('deleting every logo stays deleted when the schema runs again', async () =>
   await db.exec(schemaSql());
   assert.deepEqual((await rpc('get_branding')).logos, []);
 });
+
+test('audience On/Off: Off refuses phone votes and the final is the jury score alone; On counts the audience at its share; switching back and forth never loses or leaks a vote', async () => {
+  await setWeight(75);                                                         // audience On, jury 75%
+  const t = await rpc('admin_save_team', P, null, 'Switch team', '', null);
+  await rpc('admin_open_voting', P, t, 60);
+  assert.equal(await rpc('cast_vote', t, dev(), 8), 'ok');
+  assert.equal(await rpc('cast_vote', t, dev(), 6), 'ok');                     // audience average 7 → 70 out of 100
+  await rpc('jury_submit', tokens[j1], t, JSON.stringify([8, 8, 8, 8]));       // 32/40 → jury 80%
+  await setWeight(100);                                                        // audience Off
+  await rejects(rpc('cast_vote', t, dev(), 10), /jury only/, 'Off: the database refuses phone votes');
+  await rpc('admin_close_now', P);
+  await rpc('admin_reveal', P);
+  const team = async () => (await rpc('get_results')).teams.find((x) => x.id === t);
+  let r = await team();
+  assert.equal(r.votes, 2, 'the two votes cast while On are kept');
+  assert.equal(+r.jury_pct, 80);
+  assert.equal(+r.audience_pct, 70);
+  assert.equal(+r.final, 80, 'Off: final = jury score; the audience counts 0%');
+  await setWeight(75); r = await team();
+  assert.equal(+r.final, 77.5, 'On at 75%: 80 × 0.75 + 70 × 0.25');
+  await setWeight(60); r = await team();
+  assert.equal(+r.final, 76, 'On at 60%: 80 × 0.6 + 70 × 0.4');
+  await setWeight(0); r = await team();
+  assert.equal(+r.final, 70, 'jury share 0%: final = audience score');
+  const log = (await rpc('admin_get', P)).log;                                 // every change of the split is logged
+  assert.ok(log.some((l) => l.action === 'jury_weight' && /100% → 75%/.test(l.detail)));
+});
+
+test('audience On: a team with no audience votes scores 0 for the audience part (rule A, 2026-11-26)', async () => {
+  await setWeight(75);
+  const t = await rpc('admin_save_team', P, null, 'No votes team', '', null);
+  await rpc('admin_open_voting', P, t, 60);
+  await rpc('jury_submit', tokens[j1], t, JSON.stringify([10, 10, 10, 10]));   // jury 100%
+  await rpc('admin_close_now', P);
+  await rpc('admin_reveal', P);
+  const r = (await rpc('get_results')).teams.find((x) => x.id === t);
+  assert.equal(r.votes, 0);
+  assert.equal(+r.audience_pct, 0);
+  assert.equal(+r.final, 75, '100 × 0.75 + 0 × 0.25');
+  await setWeight(100);
+});
