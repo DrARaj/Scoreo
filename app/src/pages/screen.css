@@ -14,14 +14,14 @@
 /* welcome screen: the labelled credits rail, centred along the bottom */
 .s-credits { position: fixed; left: 0; right: 0; bottom: 4.5vmin; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 3.5vmin; }
 .s-round { display: flex; align-items: center; gap: 3.5vmin; margin: 0; font: 800 6vmin/1 var(--sans); letter-spacing: .18em; color: var(--gold-hi); }
-.s-round i { width: 16vmin; height: 2px; background: linear-gradient(90deg, transparent, var(--gold)); }
+.s-round i { width: 12vmin; height: 2px; background: linear-gradient(90deg, transparent, var(--gold)); }
 .s-round i:last-child { background: linear-gradient(90deg, var(--gold), transparent); }
 .s-credits .credits { font-size: min(14vmin, calc((100vw - 6vmin) / 10.6)); } /* fits 4:3 projectors too */
 .mini-qr { display: flex; align-items: center; gap: 1.6vmin; font: 700 2.8vmin var(--sans); color: var(--cream); }
 .mini-qr i { display: block; width: 14vmin; background: #fff; border-radius: 1vmin; line-height: 0; padding: .4vmin; }
 .scr-stage { position: fixed; inset: 18vmin 5vmin 5vmin; z-index: 2; display: flex; flex-direction: column; justify-content: center; }
 .scr-stage:has(.s-board), .scr-stage:has(.s-winners) { justify-content: flex-start; }
-.scr-stage:has(.s-idle) { inset: 5vmin 5vmin 47vmin; } /* above the logo plate, with a margin under the top edge */
+.scr-stage:has(.s-idle) { inset: 5vmin 5vmin 39vmin; } /* tall enough for the full-size QR column (≈55vmin), so it never spills over the top edge */
 .s-eyebrow { font: 700 3vmin/1.2 var(--sans); letter-spacing: .02em; color: var(--cream); opacity: .85; margin: 0 0 1vmin; }
 .s-team { font: 400 12vmin/.95 var(--display); color: #fff; margin: 0; letter-spacing: -0.01em; }
 .s-pitch { font: 400 3.4vmin/1.35 var(--sans); color: #d5dee6; margin-top: 2vmin; max-width: 62ch; }
@@ -45,7 +45,7 @@
 .s-theme { font: 500 italic 2.7vmin/1.35 var(--serif); color: #c9d4de; margin: .8vmin 0 0; max-width: 60ch; text-wrap: balance; }
 .s-thanks { font: 700 4.4vmin/1.25 var(--sans); color: #fff; margin: 5vmin 0 0; text-align: center; text-wrap: balance; }
 .s-thanks::before { content: ''; display: block; width: 14vmin; height: 3px; margin: 0 auto 2.4vmin; background: var(--gold-grad); border-radius: 2px; } /* short gold rule above, centred */
-.s-qr { width: 34vmin; } /* plate + "Scan to vote" + address ≈ 45vmin: fits the 48vmin above the logo plate on 16:9, 16:10 and 4:3 */
+.s-qr { width: 44vmin; } /* full size; runs down beside the round label, clear of the logo plate */
 /* gold rim around a white core, like the partner-logo plate (white, not paper, so the code's own white has no edge) */
 /* .qr-plate is a StarBorder (its gradient and 30px radius come from the component props) */
 .s-qr .qr-plate { display: flex; width: 100%; padding: .55vmin;
