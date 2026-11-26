@@ -63,7 +63,7 @@
 .bar .trk { height: 6.4vmin; background: rgba(255,255,255,.08); border: 1px solid rgba(230,192,131,.18); border-radius: 1.4vmin; overflow: hidden; }
 .bar .fill { height: 100%; width: 0; border-radius: 1.4vmin; transition: width .9s cubic-bezier(.2,.8,.2,1); }
 .bar.score .fill { background: var(--gold-grad); box-shadow: 0 0 3vmin rgba(230,192,131,.45); }
-/* score histogram: one column per score 0–10 */
+/* numeric readout beside the average/decoy bar ("?" while voting is open, real average after close) */
 .bar .val { text-align: right; font: 400 5.2vmin/1 var(--display); color: #fff; }
 .bar .val small { display: block; font: 700 2.6vmin var(--sans); color: var(--cream); opacity: .8; margin-top: .6vmin; }
 .counts { display: flex; gap: 6vmin; }

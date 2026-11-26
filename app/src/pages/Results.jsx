@@ -1,4 +1,4 @@
-// Public results: standings and every judge's scores. CSV downloads and the host log are on the host page.
+// Public results: standings and every judge's scores. Excel (.xlsx) downloads and the host log are on the host page.
 import { useEffect, useRef } from 'react';
 import Lenis from 'lenis';
 import { gsap } from 'gsap';

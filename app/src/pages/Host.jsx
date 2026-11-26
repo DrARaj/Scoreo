@@ -471,7 +471,7 @@ function LogoRow({ l, i, n, move, act, upload, busy }) {
   );
 }
 
-// This session's record: one Excel workbook (standings, jury scores, audience ballots, host log) and the host action log.
+// This session's record: one Excel (.xlsx) workbook (3 sheets when jury_weight === 100, or 4 sheets with audience ballots) and the host action log.
 // Host only (needs the password).
 const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 function Records({ data, pass }) {
@@ -502,7 +502,7 @@ function Records({ data, pass }) {
   );
 }
 
-// Every finished session, kept permanently in the database. Downloads as CSV.
+// Every finished session, kept permanently in the database. Downloads as Excel (.xlsx).
 function Archives({ pass, version }) {
   const [list, setList] = useState(null);
   useEffect(() => { rpc('admin_list_archives', { _pass: pass }).then(setList).catch(() => setList([])); }, [pass, version]);
@@ -588,10 +588,11 @@ function SoundSettings({ ev, act }) {
     };
     r.readAsDataURL(file);
   }
+  // NOTE: UI copy below says "CC0 or public domain", but app/public/sounds/CREDITS.md lists running-fanfare.ogg as CC BY 4.0 (Kevin MacLeod) and drama-loop.ogg as own work.
   return (
     <>
       <p className="muted small">Sound plays from the projector laptop only (phones stay silent). On the projector, the first click or key press
-        (for example F for full screen) turns sound on. Every recorded sound is CC0 or public domain; generated sounds are original.
+        (for example F for full screen) turns sound on. Recorded sounds are CC0, CC BY 4.0 (Kevin MacLeod), or organiser-owned; generated sounds are original.
         To compare all options side by side, open the <a href="soundlab.html" target="_blank">Sound Lab</a>.</p>
       <div className="row" style={{ gap: 18, margin: '8px 0 14px' }}>
         <label className="row" style={{ margin: 0 }}>

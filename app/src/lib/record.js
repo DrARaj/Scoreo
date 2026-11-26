@@ -95,7 +95,20 @@ function sheet(wb, logos, ev, { name, heading, note, cols, rows, highlight }) {
   else ws.autoFilter = { from: { row: 6, column: 1 }, to: { row: 6, column: n } };
 }
 
-// rec: { event, teams: [{ name, revealed, votes, avg_score, audience_pct, jury_pct, jurors_scored, final }], audience, jury, log }
+/**
+ * Builds and triggers a browser download of a formatted Excel (`.xlsx`) event record using `exceljs`.
+ * Lazy-loads `exceljs`, composites the partner logo header strip, and omits audience columns and the
+ * `Audience ballots` sheet when `rec.event.jury_weight === 100` (producing 3 sheets instead of 4).
+ *
+ * @param {Object} rec - Event record payload.
+ * @param {Object} [rec.event] - Event metadata (`title`, `subtitle`, `jury_weight`, `criteria`).
+ * @param {Array<{ name: string, revealed: boolean, votes: number, avg_score?: number, audience_pct?: number, jury_pct?: number, jurors_scored?: number, final?: number }>} rec.teams - Team rows (archive callers must map `t.team` to `t.name`).
+ * @param {Array<{ team: string, device: string, score?: number, vote?: string, at: string }>} rec.audience - Anonymized audience ballots.
+ * @param {Array<{ team: string, juror: string, scores: Array<{ name: string, score: number }>, total: number, max_total: number, at: string }>} rec.jury - Judge scorecards.
+ * @param {Array<{ at: string, action: string, detail: string }>} rec.log - Host audit log entries.
+ * @param {string} fileLabel - Suffix appended to the slugified event title in `<slug>-<fileLabel>.xlsx`.
+ * @returns {Promise<void>} Resolves once the `.xlsx` download has been triggered.
+ */
 export async function downloadRecord(rec, fileLabel) {
   const [{ default: ExcelJS }, logos] = await Promise.all([import('exceljs'), logoStrip()]);
   const ev = rec.event || {};
