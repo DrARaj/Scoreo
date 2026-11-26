@@ -99,7 +99,7 @@ const latestArchiveWithDb = () => existsSync(archiveDir)
 let db;
 let queue = Promise.resolve();
 function serial(fn) { const p = queue.then(fn, fn); queue = p.catch(() => {}); return p; }
-const READS = new Set(['get_state', 'get_results', 'admin_get_ballots', 'jury_get', 'admin_get', 'admin_list_archives', 'admin_get_archive', 'get_custom_sound', 'admin_export']);
+const READS = new Set(['get_state', 'get_results', 'admin_get_ballots', 'jury_get', 'admin_get', 'admin_list_archives', 'admin_get_archive', 'get_custom_sound', 'admin_export', 'get_branding']);
 let mirroring = false; // copying the online site (see "backup of the online site")
 function rpc(fn, a) {
   if (!/^[a-z_]+$/.test(fn)) return Promise.reject(new Error('bad function'));

@@ -346,3 +346,131 @@ test('jury only (weight 100): audience votes refused, final equals the jury scor
   const r = (await rpc('get_results')).teams.find((x) => x.id === t);
   assert.equal(r.final, 68.75);                                                // (87.5% + 50%) / 2, no audience share
 });
+
+// ---------- reusable branding: text lines and logos, editable on the host page ----------
+const IMG = Buffer.from('not really a png, the database only checks type and size').toString('base64');
+const schemaSql = () => readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8');
+
+test("branding: today's four logos are there from the start, in today's order and groups", async () => {
+  const b = await rpc('get_branding');
+  assert.deepEqual(b.logos.map((l) => l.src), ['brand/iiph.png', 'brand/phgtbi.png', 'brand/sghi.svg', 'brand/nsphi.png']);
+  assert.deepEqual(b.logos.map((l) => l.group_label), ['Organised by', 'Organised by', 'Organised by', '']);
+  assert.deepEqual(b.logos.map((l) => l.size), ['normal', 'large', 'normal', 'normal']);
+  assert.deepEqual(b.logos.map((l) => +l.aspect), [1.71, 2.45, 1.25, 1.89]);
+  assert.equal(b.rev, (await rpc('get_state', null)).event.brand_rev);
+});
+
+test('branding: text lines start as today, are saved trimmed, can be emptied; host only; logged', async () => {
+  let e = (await rpc('get_state', null)).event;
+  assert.deepEqual([e.round_label, e.welcome_line, e.theme_line, e.footer_line], ['Round 2', 'IIPH Gandhinagar',
+    'Advancing Health through Innovation, Equity and Resilience', 'ACIES 2026 · Indian Institute of Public Health Gandhinagar']);
+  await rejects(rpc('admin_set_branding', 'nope', 'Round 3', '', '', ''), /wrong host password/);
+  await rejects(rpc('admin_set_branding', P, 'x'.repeat(201), '', '', ''), /at most 200 characters/);
+  await rpc('admin_set_branding', P, '  Round 3 ', '', ' Theme ', 'Footer 2027');
+  e = (await rpc('get_state', null)).event;
+  assert.deepEqual([e.round_label, e.welcome_line, e.theme_line, e.footer_line], ['Round 3', '', 'Theme', 'Footer 2027']);
+  const r = (await rpc('get_results')).event;
+  assert.deepEqual([r.round_label, r.welcome_line, r.theme_line, r.footer_line, r.brand_rev], [e.round_label, e.welcome_line, e.theme_line, e.footer_line, e.brand_rev]);
+  await rpc('admin_save_juror', P, null, 'Branding judge');
+  const tok = (await rpc('admin_get', P)).jurors.find((j) => j.name === 'Branding judge').token;
+  const je = (await rpc('jury_get', tok)).event;
+  assert.deepEqual([je.round_label, je.footer_line, je.brand_rev], ['Round 3', 'Footer 2027', e.brand_rev]);
+  assert.ok((await rpc('admin_get', P)).log.some((l) => l.action === 'branding_changed'));
+});
+
+test('logos: upload, edit, replace image, reorder, delete; host only; version rises; limits', async () => {
+  const rev0 = (await rpc('get_state', null)).event.brand_rev;
+  await rejects(rpc('admin_save_logo', 'nope', null, 'X', '', 'normal', 1, 'image/png', IMG), /wrong host password/);
+  await rejects(rpc('admin_save_logo', P, null, 'X', '', 'normal', 1, 'text/html', IMG), /PNG, JPG, SVG or WebP/);
+  await rejects(rpc('admin_save_logo', P, null, 'X', '', 'normal', 1, 'image/png', 'A'.repeat(1400004)), /too large/);
+  await rejects(rpc('admin_save_logo', P, null, 'X', '', 'normal', 1, 'image/png', 'not base64!'), /not a valid image file/);
+  await rejects(rpc('admin_save_logo', P, null, ' ', '', 'normal', 1, 'image/png', IMG), /needs a name/);
+  await rejects(rpc('admin_save_logo', P, null, 'X', '', 'huge', 1, 'image/png', IMG), /normal or large/);
+  await rejects(rpc('admin_save_logo', P, null, 'X', '', 'normal', 20, 'image/png', IMG), /0\.2 to 8/);
+  await rejects(rpc('admin_save_logo', P, null, 'X', '', 'normal', 1, null, null), /choose an image file/);
+  assert.equal((await rpc('get_state', null)).event.brand_rev, rev0, 'refused uploads change nothing');
+
+  const id = await rpc('admin_save_logo', P, null, ' Partner ', ' Supported by ', 'normal', 2, 'image/png', IMG);
+  let b = await rpc('get_branding');
+  assert.deepEqual(b.logos.at(-1), { id, name: 'Partner', group_label: 'Supported by', size: 'normal', aspect: 2, src: 'data:image/png;base64,' + IMG });
+  assert.equal(b.rev, rev0 + 1);
+  assert.equal((await rpc('get_state', null)).event.brand_rev, rev0 + 1, 'pages see the new version in their next poll');
+
+  await rpc('admin_save_logo', P, id, 'Partner B', '', 'large', null, null, null); // edit only: the image stays
+  b = await rpc('get_branding');
+  assert.equal(b.logos.at(-1).src, 'data:image/png;base64,' + IMG);
+  assert.deepEqual([b.logos.at(-1).name, b.logos.at(-1).group_label, b.logos.at(-1).size], ['Partner B', '', 'large']);
+  await rejects(rpc('admin_save_logo', P, 99999, 'Ghost', '', 'normal', null, null, null), /logo not found/);
+
+  const first = b.logos[0].id; // a new image for a built-in logo turns it into an upload
+  await rpc('admin_save_logo', P, first, 'IIPH', 'Organised by', 'normal', 1.5, 'image/svg+xml', IMG);
+  b = await rpc('get_branding');
+  assert.equal(b.logos[0].src, 'data:image/svg+xml;base64,' + IMG);
+  assert.equal(+b.logos[0].aspect, 1.5);
+
+  const ids = b.logos.map((l) => l.id);
+  await rejects(rpc('admin_order_logos', P, [ids[0]]), /every logo exactly once/);
+  await rejects(rpc('admin_order_logos', P, [...ids.slice(0, -1), ids[0]]), /every logo exactly once/);
+  await rejects(rpc('admin_order_logos', P, [...ids.slice(0, -1), 99999]), /every logo exactly once/);
+  await rejects(rpc('admin_order_logos', 'nope', ids), /wrong host password/);
+  await rpc('admin_order_logos', P, [...ids].reverse());
+  assert.deepEqual((await rpc('get_branding')).logos.map((l) => l.id), [...ids].reverse());
+
+  await rejects(rpc('admin_delete_logo', 'nope', id), /wrong host password/);
+  await rpc('admin_delete_logo', P, id);
+  assert.ok(!(await rpc('get_branding')).logos.some((l) => l.id === id));
+  await rejects(rpc('admin_delete_logo', P, id), /logo not found/);
+
+  const n = (await rpc('get_branding')).logos.length;
+  for (let i = n; i < 16; i++) await rpc('admin_save_logo', P, null, 'L' + i, '', 'normal', 1, 'image/webp', IMG);
+  await rejects(rpc('admin_save_logo', P, null, 'L17', '', 'normal', 1, 'image/jpeg', IMG), /at most 16 logos/);
+  const actions = (await rpc('admin_get', P)).log.map((l) => l.action);
+  for (const a of ['logo_added', 'logo_changed', 'logos_reordered', 'logo_removed']) assert.ok(actions.includes(a), a + ' is logged');
+  for (const l of (await rpc('get_branding')).logos.filter((x) => /^L\d+$/.test(x.name))) await rpc('admin_delete_logo', P, l.id);
+});
+
+test('archives record which round they were', async () => {
+  await rpc('admin_set_branding', P, 'Semi-final', '', '', '');
+  const t = await rpc('admin_save_team', P, null, 'Archived round team', '', null);
+  await rpc('admin_open_voting', P, t, 60);
+  await rpc('admin_reset_all', P, 'RESET');
+  const [latest] = await rpc('admin_list_archives', P);
+  assert.equal(latest.round, 'Semi-final');
+  assert.equal((await rpc('admin_get_archive', P, latest.id)).event.round_label, 'Semi-final');
+  assert.equal((await rpc('get_state', null)).event.round_label, 'Semi-final', 'a new event keeps the branding');
+});
+
+test('the laptop backup copies logos with the sound files, and refetches them when they change', async () => {
+  const id = await rpc('admin_save_logo', P, null, 'Copied', 'Partners', 'normal', 1, 'image/png', IMG);
+  const full = await rpc('admin_export', P, true);
+  assert.ok(full.logos.some((l) => l.name === 'Copied'));
+  assert.equal((await rpc('admin_export', P, false)).logos, null, 'logo files only when asked');
+
+  const lap = new PGlite();
+  await lap.exec('create role anon nologin; create role authenticated nologin;');
+  await lap.exec(schemaSql());
+  const branding = async () => (await lap.query('select public.get_branding() as v')).rows[0].v;
+  await lap.query('select app.import_state($1)', [full]);
+  await lap.query('select app.import_state($1)', [full]);
+  assert.deepEqual(await branding(), await rpc('get_branding'), 'same logos, same order, same version');
+
+  const sig = (await rpc('admin_export', P, false)).sounds_sig;
+  await rpc('admin_save_logo', P, id, 'Copied 2', 'Partners', 'normal', null, null, null);
+  const light = await rpc('admin_export', P, false);
+  assert.notEqual(light.sounds_sig, sig, 'a logo change tells the laptop to fetch the files again');
+  const before = await branding();
+  await lap.query('select app.import_state($1)', [light]);
+  assert.equal((await branding()).rev, before.rev, 'without the files the laptop keeps its own version, so no page caches stale logos');
+  await lap.query('select app.import_state($1)', [await rpc('admin_export', P, true)]);
+  assert.deepEqual(await branding(), await rpc('get_branding'));
+  const nid = (await lap.query("select public.admin_save_logo($1, null, 'After takeover', '', 'normal', 1, 'image/png', $2) as v", [P, IMG])).rows[0].v;
+  assert.ok(nid > Math.max(...(await branding()).logos.filter((l) => l.id !== nid).map((l) => l.id)), 'new logo ids continue after the copied ones');
+  await rpc('admin_delete_logo', P, id);
+});
+
+test('deleting every logo stays deleted when the schema runs again', async () => {
+  for (const l of (await rpc('get_branding')).logos) await rpc('admin_delete_logo', P, l.id);
+  await rpc('admin_order_logos', P, []);
+  await db.exec(schemaSql());
+  assert.deepEqual((await rpc('get_branding')).logos, []);
+});

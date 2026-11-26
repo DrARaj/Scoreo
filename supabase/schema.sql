@@ -71,6 +71,22 @@ create table if not exists app.custom_sounds (
   b64    text not null
 );
 
+-- Logos on every page, in order; neighbours with the same group_label form one group ('' = no heading).
+-- A built-in logo is a file shipped with the site (builtin = its path); an uploaded one is stored here (mime + b64).
+create table if not exists app.logos (
+  id          serial primary key,
+  position    int  not null default 0,
+  name        text not null,
+  group_label text not null default '',
+  size        text not null default 'normal' check (size in ('normal', 'large')),
+  aspect      numeric not null check (aspect between 0.2 and 8),  -- width / height
+  builtin     text,
+  mime        text,
+  b64         text,
+  check ((builtin is null) <> (b64 is null)),
+  check (b64 is null or mime is not null)
+);
+
 create table if not exists app.audit_log (
   id     bigserial primary key,
   at     timestamptz not null default now(),
@@ -96,6 +112,7 @@ alter table app.jury_scores    enable row level security;
 alter table app.audit_log      enable row level security;
 alter table app.archive        enable row level security;
 alter table app.custom_sounds  enable row level security;
+alter table app.logos          enable row level security;
 
 -- >>> CHANGE THIS PASSWORD <<<
 insert into app.event (host_hash)
@@ -135,6 +152,26 @@ drop function if exists public.admin_save_juror(text, int, text);
 -- stops every later deploy from undoing a weight the host sets on purpose.
 alter table app.event add column if not exists jury_only_r2 boolean default false;
 update app.event set jury_weight = 100, jury_only_r2 = true where id = 1 and jury_only_r2 is not true;
+-- 2026-11-26: reusable branding. The text lines start as the Round 2 wording; an empty line is hidden.
+alter table app.event add column if not exists round_label  text not null default 'Round 2';
+alter table app.event add column if not exists welcome_line text not null default 'IIPH Gandhinagar';
+alter table app.event add column if not exists theme_line   text not null default 'Advancing Health through Innovation, Equity and Resilience';
+alter table app.event add column if not exists footer_line  text not null default 'ACIES 2026 · Indian Institute of Public Health Gandhinagar';
+alter table app.event add column if not exists brand_rev    int  not null default 0;
+-- the four logos used until now, loaded once: a host who deletes them all on purpose keeps an empty plate
+alter table app.event add column if not exists logos_seeded boolean not null default false;
+do $$ begin
+  if not (select logos_seeded from app.event where id = 1) then
+    if not exists (select 1 from app.logos) then
+      insert into app.logos (position, name, group_label, size, aspect, builtin) values
+        (1, 'Indian Institute of Public Health Gandhinagar', 'Organised by', 'normal', 1.71, 'brand/iiph.png'),
+        (2, 'PHG-TBI, IIPH Gandhinagar', 'Organised by', 'large', 2.45, 'brand/phgtbi.png'),
+        (3, 'Strategic Global Health Initiatives', 'Organised by', 'normal', 1.25, 'brand/sghi.svg'),
+        (4, 'Network of Schools of Public Health in India', '', 'normal', 1.89, 'brand/nsphi.png');
+    end if;
+    update app.event set logos_seeded = true where id = 1;
+  end if;
+end $$;
 
 -- ---------- votes are append-only --------------------------------------
 -- Nobody (not even the host functions) can edit or delete a vote.
@@ -218,7 +255,8 @@ create or replace function app.snapshot() returns jsonb
 language sql stable security definer set search_path = app, pg_temp as $$
   select jsonb_build_object(
     'taken_at', now(),
-    'event', (select jsonb_build_object('title', title, 'subtitle', subtitle, 'jury_weight', jury_weight, 'criteria', criteria) from event),
+    'event', (select jsonb_build_object('title', title, 'subtitle', subtitle, 'round_label', round_label,
+      'jury_weight', jury_weight, 'criteria', criteria) from event),
     'standings', coalesce((select jsonb_agg(jsonb_build_object('team', t.name, 'revealed', t.revealed,
         'votes', s.votes, 'avg_score', s.avg_score, 'audience_pct', s.audience_pct, 'jury_pct', s.jury_pct,
         'jurors_scored', s.jurors_scored, 'final', s.final) order by s.final desc, s.jury_pct desc)
@@ -261,6 +299,7 @@ end $$;
 -- score in place. Private: only the laptop server calls it, never a browser. Archives are left alone.
 create or replace function app.import_state(_s jsonb) returns void
 language plpgsql security definer set search_path = app, pg_temp as $$
+declare rev int := (select brand_rev from event);
 begin
   perform set_config('app.allow_wipe', 'on', true);
   delete from audience_votes where true;
@@ -281,6 +320,14 @@ begin
     delete from custom_sounds where true;
     insert into custom_sounds select * from jsonb_populate_recordset(null::custom_sounds, _s -> 'sounds');
   end if;
+  -- logos travel with the sound files; until they arrive, keep this side's brand_rev, so no page caches stale logos
+  if jsonb_typeof(_s -> 'logos') = 'array' then
+    delete from logos where true;
+    insert into logos select * from jsonb_populate_recordset(null::logos, _s -> 'logos');
+    perform setval(pg_get_serial_sequence('app.logos', 'id'), coalesce((select max(id) from logos), 0) + 1, false);
+  elsif rev is not null then
+    update event set brand_rev = rev where id = 1;
+  end if;
 end $$;
 
 revoke all on all functions in schema app from public;
@@ -298,6 +345,8 @@ language sql stable security definer set search_path = app, pg_temp as $$
       'title', e.title, 'subtitle', e.subtitle, 'logo_url', e.logo_url,
       'color_primary', e.color_primary, 'color_accent', e.color_accent,
       'jury_weight', e.jury_weight, 'screen', e.screen, 'sound', e.sound, 'winners_shown', e.winners_shown,
+      'round_label', e.round_label, 'welcome_line', e.welcome_line,
+      'theme_line', e.theme_line, 'footer_line', e.footer_line, 'brand_rev', e.brand_rev,
       'custom_sounds', coalesce((select jsonb_agg(moment order by moment) from custom_sounds), '[]')),
     'team', case when t.id is null then null else jsonb_build_object(
       'id', t.id, 'name', t.name, 'pitch', t.pitch,
@@ -340,6 +389,7 @@ begin
   if j.id is null then raise exception 'invalid jury link'; end if;
   return jsonb_build_object(
     'juror', j.name,
+    'event', (select jsonb_build_object('round_label', round_label, 'footer_line', footer_line, 'brand_rev', brand_rev) from event),
     'criteria', (select criteria from event),
     'current_team', (select current_team from event),
     'teams', coalesce((select jsonb_agg(jsonb_build_object(
@@ -399,7 +449,8 @@ language sql stable security definer set search_path = app, pg_temp as $$
     'event', (select jsonb_build_object('title', title, 'subtitle', subtitle, 'logo_url', logo_url,
               'color_primary', color_primary, 'color_accent', color_accent,
               'jury_weight', jury_weight, 'criteria', criteria, 'screen', screen,
-              'current_team', current_team) from event),
+              'current_team', current_team, 'round_label', round_label, 'welcome_line', welcome_line,
+              'theme_line', theme_line, 'footer_line', footer_line, 'brand_rev', brand_rev) from event),
     'jurors', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name)
                         order by position, id) from jurors), '[]'),
     'teams', coalesce((select jsonb_agg(
@@ -671,7 +722,7 @@ language plpgsql stable security definer set search_path = app, pg_temp as $$
 begin
   perform require_host(_pass);
   return coalesce((select jsonb_agg(jsonb_build_object('id', id, 'at', at, 'label', label, 'votes', votes, 'scores', scores,
-    'title', snapshot -> 'event' ->> 'title') order by id desc) from archive), '[]');
+    'title', snapshot -> 'event' ->> 'title', 'round', snapshot -> 'event' ->> 'round_label') order by id desc) from archive), '[]');
 end $$;
 
 create or replace function public.admin_get_archive(_pass text, _id bigint) returns jsonb
@@ -695,8 +746,11 @@ begin
     'votes', coalesce((select jsonb_agg(to_jsonb(v) order by v.team_id, v.device_id) from audience_votes v), '[]'),
     'scores', coalesce((select jsonb_agg(to_jsonb(s) order by s.team_id, s.juror_id) from jury_scores s), '[]'),
     'log', coalesce((select jsonb_agg(to_jsonb(l) order by l.id) from audit_log l), '[]'),
-    'sounds_sig', coalesce((select md5(string_agg(moment || mime || md5(b64), ',' order by moment)) from custom_sounds), ''),
-    'sounds', case when _sounds then coalesce((select jsonb_agg(to_jsonb(c) order by c.moment) from custom_sounds c), '[]') end);
+    -- signature of the large files (sounds and logos): the laptop fetches them again only when it changes
+    'sounds_sig', md5(coalesce((select string_agg(moment || mime || md5(b64), ',' order by moment) from custom_sounds), '')
+      || '|' || coalesce((select string_agg(concat_ws('/', id, position, name, group_label, size, aspect, builtin, md5(b64)), ',' order by id) from logos), '')),
+    'sounds', case when _sounds then coalesce((select jsonb_agg(to_jsonb(c) order by c.moment) from custom_sounds c), '[]') end,
+    'logos', case when _sounds then coalesce((select jsonb_agg(to_jsonb(l) order by l.id) from logos l), '[]') end);
 end $$;
 
 -- ---------- sound ------------------------------------------------------
@@ -738,6 +792,111 @@ language sql stable security definer set search_path = app, pg_temp as $$
   select jsonb_build_object('mime', mime, 'b64', b64) from custom_sounds where moment = _moment;
 $$;
 
+
+-- ---------- branding: text lines and logos, editable on the host page ----------
+-- Pages poll get_state, which carries only the text lines and brand_rev; they call get_branding (the logo files)
+-- once, and again only when brand_rev changes, so logos never ride on the per-second poll.
+create or replace function app.bump_brand() returns void
+language sql security definer set search_path = app, pg_temp as $$
+  update event set brand_rev = brand_rev + 1 where id = 1;
+$$;
+
+create or replace function public.get_branding() returns jsonb
+language sql stable security definer set search_path = app, pg_temp as $$
+  select jsonb_build_object(
+    'rev', (select brand_rev from event),
+    'logos', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'group_label', group_label,
+        'size', size, 'aspect', aspect, 'src', coalesce(builtin, 'data:' || mime || ';base64,' || b64))
+        order by position, id) from logos), '[]'));
+$$;
+
+-- The four text lines; an empty one is hidden on every page.
+create or replace function public.admin_set_branding(_pass text, _round_label text, _welcome_line text,
+  _theme_line text, _footer_line text) returns void
+language plpgsql security definer set search_path = app, pg_temp as $$
+declare v text[] := array[btrim(coalesce(_round_label, '')), btrim(coalesce(_welcome_line, '')),
+                          btrim(coalesce(_theme_line, '')), btrim(coalesce(_footer_line, ''))];
+begin
+  perform require_host(_pass);
+  if exists (select 1 from unnest(v) x where length(x) > 200) then
+    raise exception 'each text line can be at most 200 characters';
+  end if;
+  if (select array[round_label, welcome_line, theme_line, footer_line] from event) is distinct from v then
+    update event set round_label = v[1], welcome_line = v[2], theme_line = v[3], footer_line = v[4] where id = 1;
+    perform log('branding_changed', format('round "%s" · welcome "%s" · theme "%s" · footer "%s"', v[1], v[2], v[3], v[4]));
+  end if;
+end $$;
+
+-- Upload a new logo (_id null; it goes last) or change one: name, group heading, size, and optionally a new image.
+create or replace function public.admin_save_logo(_pass text, _id int, _name text, _group_label text, _size text,
+  _aspect numeric, _mime text, _b64 text) returns int
+language plpgsql security definer set search_path = app, pg_temp as $$
+declare nid int;
+begin
+  perform require_host(_pass);
+  if btrim(coalesce(_name, '')) = '' or length(btrim(_name)) > 120 then
+    raise exception 'each logo needs a name (at most 120 characters)';
+  end if;
+  if length(btrim(coalesce(_group_label, ''))) > 80 then raise exception 'a group heading can be at most 80 characters'; end if;
+  if coalesce(_size, '') not in ('normal', 'large') then raise exception 'logo size must be normal or large'; end if;
+  if _b64 is not null then
+    if coalesce(_mime, '') not in ('image/png', 'image/jpeg', 'image/svg+xml', 'image/webp') then
+      raise exception 'logos must be PNG, JPG, SVG or WebP images';
+    end if;
+    if length(_b64) > 1400000 then raise exception 'logo file too large (max about 1 MB)'; end if;
+    if _b64 !~ '^[A-Za-z0-9+/]+={0,2}$' then raise exception 'not a valid image file'; end if;
+    if _aspect is null or _aspect < 0.2 or _aspect > 8 then
+      raise exception 'logo shape out of range (width divided by height must be 0.2 to 8)';
+    end if;
+  end if;
+  if _id is null then
+    if _b64 is null then raise exception 'choose an image file to upload'; end if;
+    if (select count(*) from logos) >= 16 then raise exception 'at most 16 logos'; end if;
+    insert into logos (position, name, group_label, size, aspect, mime, b64)
+      values (coalesce((select max(position) from logos), 0) + 1, btrim(_name), btrim(coalesce(_group_label, '')),
+              _size, _aspect, _mime, _b64)
+      returning id into nid;
+    perform log('logo_added', btrim(_name));
+  else
+    update logos set name = btrim(_name), group_label = btrim(coalesce(_group_label, '')), size = _size,
+      aspect = case when _b64 is null then aspect else _aspect end,
+      mime = case when _b64 is null then mime else _mime end,
+      builtin = case when _b64 is null then builtin end,
+      b64 = coalesce(_b64, b64)
+      where id = _id returning id into nid;
+    if nid is null then raise exception 'logo not found'; end if;
+    perform log('logo_changed', btrim(_name) || case when _b64 is null then '' else ' (new image)' end);
+  end if;
+  perform bump_brand();
+  return nid;
+end $$;
+
+create or replace function public.admin_delete_logo(_pass text, _id int) returns void
+language plpgsql security definer set search_path = app, pg_temp as $$
+declare n text;
+begin
+  perform require_host(_pass);
+  delete from logos where id = _id returning name into n;
+  if n is null then raise exception 'logo not found'; end if;
+  perform log('logo_removed', n);
+  perform bump_brand();
+end $$;
+
+-- New left-to-right order: the list must hold every logo exactly once.
+create or replace function public.admin_order_logos(_pass text, _ids int[]) returns void
+language plpgsql security definer set search_path = app, pg_temp as $$
+begin
+  perform require_host(_pass);
+  if _ids is null or cardinality(_ids) <> (select count(*) from logos)
+     or (select count(distinct x) from unnest(_ids) x) <> cardinality(_ids)
+     or exists (select 1 from unnest(_ids) x where x not in (select id from logos)) then
+    raise exception 'the new order must list every logo exactly once';
+  end if;
+  update logos l set position = o.ord from unnest(_ids) with ordinality as o(id, ord) where l.id = o.id;
+  perform log('logos_reordered', coalesce((select string_agg(name, ', ' order by position) from logos), ''));
+  perform bump_brand();
+end $$;
+
 -- ---------- permissions ----------------------------------------------
 -- Browsers call these with the publishable key (role anon). Nobody signs in, so the signed-in role gets nothing
 -- (Supabase grants it new functions by default, hence the explicit revoke).
@@ -755,5 +914,8 @@ grant execute on function
   public.admin_extend(text, int), public.admin_close_now(text), public.admin_reveal(text),
   public.admin_reset_all(text, text), public.admin_list_archives(text), public.admin_get_archive(text, bigint),
   public.admin_export(text, boolean),
-  public.admin_set_sound(text, jsonb), public.admin_set_custom_sound(text, text, text, text), public.get_custom_sound(text)
+  public.admin_set_sound(text, jsonb), public.admin_set_custom_sound(text, text, text, text), public.get_custom_sound(text),
+  public.get_branding(), public.admin_set_branding(text, text, text, text, text),
+  public.admin_save_logo(text, int, text, text, text, numeric, text, text), public.admin_delete_logo(text, int),
+  public.admin_order_logos(text, int[])
 to anon;
