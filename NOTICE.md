@@ -7,12 +7,19 @@ own licences. Pitch Poll's licence does not cover them.
 
 | Package | Licence |
 |---|---|
-| react, react-dom | MIT |
-| three, @react-three/fiber, @react-spring/three, @shadergradient/react | MIT |
-| motion, lenis, tone, exceljs, qrcode-generator | MIT |
-| gsap, @gsap/react | GreenSock "Standard no-charge" licence: https://gsap.com/standard-license |
+| `react`, `react-dom` | MIT |
+| `three`, `@react-three/fiber`, `@react-spring/three`, `@shadergradient/react` | MIT |
+| `motion`, `lenis`, `tone`, `exceljs`, `qrcode-generator` | MIT |
+| `gsap`, `@gsap/react` | GreenSock "Standard no-charge" licence: https://gsap.com/standard-license |
 
-Development-only tools (not shipped): vite, @vitejs/plugin-react, @electric-sql/pglite, @playwright/test.
+### Development & local-server tools (`devDependencies`, not bundled into `dist/`)
+
+| Package | Licence | Where used |
+|---|---|---|
+| `vite`, `@vitejs/plugin-react` | MIT | Build tooling and `npm run dev:ui` HMR server |
+| `@electric-sql/pglite` | Apache-2.0 | Executed at runtime by `local/server.mjs` in laptop/local mode and by `npm test` |
+| `@playwright/test` | Apache-2.0 | Browser end-to-end test tooling |
+
 Each package's full licence text is in its folder under `node_modules/`.
 
 ## UI components
@@ -27,20 +34,20 @@ Gloock, Alegreya and Alegreya Sans (`app/src/fonts/`), from Google Fonts, under 
 
 ## Sounds
 
-- `app/public/sounds/`: 1 CC0 recording from Wikimedia Commons, 1 sound made by the event organiser, and
-  "Running Fanfare" by Kevin MacLeod (incompetech.com), CC BY 4.0. Per-file sources:
+- `app/public/sounds/`: 1 CC0 recording from Wikimedia Commons (`applause.wav`), 1 sound made by the event organiser (`drama-loop.ogg`), and
+  "Running Fanfare" (`running-fanfare.ogg`) by Kevin MacLeod (incompetech.com), CC BY 4.0. Per-file sources:
   [CREDITS.md](app/public/sounds/CREDITS.md).
-- `app/public/sound-lab/`: 103 alternatives for the sound lab (96 CC0, 7 public domain), from
-  [Kenney](https://kenney.nl) and Wikimedia Commons. Per-file licence and source: `manifest.json` in that folder.
+- `app/public/sound-lab/` (**gitignored and optional**): not checked into git; when populated locally with the optional Sound Lab pack (up to 103 alternatives — 96 CC0, 7 public domain — from [Kenney](https://kenney.nl) and Wikimedia Commons), `soundlab.html` reads its `manifest.json`. When absent, `soundlab.html` falls back gracefully to generated sounds and the core recordings above.
 - All other sounds are generated live by Pitch Poll's own code (with Tone.js).
 
 ## Logos
 
-The logos in `app/public/brand/` (PHG-TBI, IIPH Gandhinagar, SGHI, NSPHI, ACIES 2026) belong to their
-organisations. They are shown only to credit the event's organisers and partners. `sghi.svg` was redrawn from the
-competition poster. Get the owners' permission before using them anywhere else.
+`app/public/brand/` contains the event graphics:
+- **On-screen credit rail (`2nd-round`, 4 logos):** `iiph.png` (IIPH Gandhinagar), `phgtbi.png` (PHG-TBI), `sghi.svg` (SGHI, redrawn from the competition poster), and `nsphi.png` (NSPHI). They are shown only to credit the event's organisers and partners; get the owners' permission before using them anywhere else.
+- **`alpha.svg` (ACIES 2026):** kept on `2nd-round` **as the browser tab favicon only** (`app/*.html`), removed from the on-screen credit rail and Excel export.
+- **`campus.webp`:** IIPH Gandhinagar campus photograph displayed on the projector welcome screen.
 
-## Hosted services (online mode)
+## Hosted services and local tunnel
 
-Supabase (database) and Netlify (hosting) are used under their own terms of service. Cloudflare's quick tunnel
-(`cloudflared`, Apache-2.0) gives the laptop its internet address and is downloaded on first run.
+- **Online mode:** Supabase (database) and Netlify (static hosting) are used under their own terms of service.
+- **Laptop mode:** Cloudflare's quick tunnel (`cloudflared`, Apache-2.0) gives the local server its public internet address. On first laptop run, `local/server.mjs` downloads the pinned Windows binary (`2026.9.3`, SHA-256 verified) to gitignored `local/bin/cloudflared.exe`.

@@ -3,6 +3,10 @@ import { useEffect, useRef, useState } from 'react';
 import * as S from './sounds.js';
 import { rpc } from './api.js';
 
+/**
+ * Ordered list of `[momentKey, hostLabel]` pairs for all 14 projector sound cues.
+ * @type {Array<[string, string]>}
+ */
 export const MOMENTS = [
   ['suspense', 'Voting music (speeds up as time runs out)'], ['tick', 'Clock tick every second'], ['heartbeat', 'Heartbeat in the last 10 seconds'],
   ['votingStart', 'Voting opens'], ['locked', 'Time up, votes locked'], ['voteDrip', 'Votes coming in'],
@@ -11,11 +15,19 @@ export const MOMENTS = [
   ['finalHit', 'Final score lands'], ['applause', 'Applause'], ['fanfare', 'Leaderboard fanfare'], ['ambient', 'Welcome screen ambience'],
 ];
 // recordings: CC0, public domain, CC BY with credit, or made for this show (see public/sounds/CREDITS.md)
+/**
+ * Built-in recorded audio tracks under `app/public/sounds/` keyed by moment (`suspense`, `applause`, `fanfare`).
+ * @type {Record<string, { file: string, label: string, db?: number, offset?: number, duration?: number }>}
+ */
 export const RECORDED = {
   suspense: { file: 'drama-loop.ogg', label: 'Drama score (loops for the whole vote)', db: -17 }, // ~25% volume, under the ticks
   applause: { file: 'applause.wav', label: 'Real applause' },
   fanfare: { file: 'running-fanfare.ogg', label: 'Running Fanfare (Kevin MacLeod)' },
 };
+/**
+ * Default playback mode (`'gen'`, `'rec'`, or `'off'`) for each of the 14 moment keys.
+ * @type {Record<string, 'gen' | 'rec' | 'off'>}
+ */
 export const DEFAULT_PICKS = { suspense: 'rec', tick: 'gen', heartbeat: 'gen', votingStart: 'off', locked: 'gen', voteDrip: 'gen',
   pitch: 'gen', transition: 'gen', judge: 'gen', riser: 'gen', finalHit: 'gen', applause: 'rec', fanfare: 'rec', ambient: 'off' };
 const GEN = { suspense: S.suspense, tick: S.tick, heartbeat: S.heartbeat, votingStart: S.votingStart, locked: S.locked, voteDrip: S.voteDrip,
@@ -23,6 +35,21 @@ const GEN = { suspense: S.suspense, tick: S.tick, heartbeat: S.heartbeat, voting
   applause: S.applauseSynth, fanfare: S.fanfare, ambient: S.ambient };
 const LOOPS = new Set(['suspense', 'ambient']);
 
+/**
+ * Creates a sound director managing mode selection (`gen`/`rec`/`custom`/`off`), custom audio `blob:` URL
+ * caching via `get_custom_sound`, loop lifecycle, master volume, and `window.__ppSound` diagnostic logging.
+ * Errors during playback are caught and logged via `console.warn`, returning `null`.
+ *
+ * @returns {{
+ *   play: (m: string, arg?: any) => Promise<{ setIntensity?: (x: number) => void, stop?: (fade?: number) => void } | null>,
+ *   picked: (m: string) => string,
+ *   setConfig: (sound?: { enabled?: boolean, volume?: number, picks?: Record<string, string> }, customMoments?: string[]) => void,
+ *   hasLoop: (m: string) => boolean,
+ *   startLoop: (m: string, delay?: number) => void,
+ *   stopLoop: (m: string, fade?: number) => void,
+ *   setIntensity: (m: string, x: number) => void
+ * }} Director controller object.
+ */
 export function createDirector() {
   let cfg = { enabled: true, volume: 0.8, picks: {} };
   let customList = '';
@@ -71,6 +98,20 @@ export function createDirector() {
 
 // Drives the projector's sound from what is on screen. Returns what the page needs for the "enable sound" prompt
 // and the reveal timeline hooks.
+/**
+ * React hook synchronizing a {@link createDirector} instance with projector scene changes, voting countdown ticks,
+ * heartbeat, vote drips, lock stinger, and Web Audio autoplay unlock listeners.
+ *
+ * @param {Object | null} state - Live `get_state` response (`event` and `team`).
+ * @param {{ key: string, kind: string, id?: number } | null} shown - Currently visible projector scene.
+ * @param {number} left - Whole seconds remaining before `state.team.closes_at`.
+ * @returns {{
+ *   needsClick: boolean,
+ *   reveal: { onPhase: (n: number, judges?: number, build?: number) => void, onFinal: () => void },
+ *   podium: { onStep: (step: 'third' | 'second' | 'roll' | 'first') => void },
+ *   transition: (from: string, to: string) => void
+ * }} Prompt state and scene cue callbacks for `Screen.jsx`.
+ */
 export function useShowSound(state, shown, left) {
   const ref = useRef(null);
   if (!ref.current) ref.current = createDirector();

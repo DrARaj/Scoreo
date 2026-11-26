@@ -218,6 +218,7 @@ function Jurors({ data, act, bump }) {
     // the event credits (the CREDITS list) in one line, in their usual order and proportions, as on the screens
     const logos = `<div class="lr">${CREDITS.map((g) => g.logos.map(([src, alt, aspect, weight]) => {
       const img = `<img src="${pageUrl(src)}" alt="${esc(alt)}" style="height:${Math.round(44 * weight / Math.sqrt(aspect))}px">`;
+      // NOTE: g.name is a legacy optional lockup caption; CREDITS in ui.jsx currently omits it.
       return g.name ? `<span class="lk">${img}<span>${esc(g.name)}</span></span>` : img;
     }).join('')).join('')}</div>`;
     w.document.write(`<!doctype html><meta charset="utf-8"><title>Jury cards</title>
@@ -312,7 +313,7 @@ function EventForm({ ev, act, bump }) {
   );
 }
 
-// This session's record: one Excel workbook (standings, jury scores, audience ballots, host log) and the host action log.
+// This session's record: one Excel (.xlsx) workbook (3 sheets when jury_weight === 100, or 4 sheets with audience ballots) and the host action log.
 // Host only (needs the password).
 const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 function Records({ data, pass }) {
@@ -343,7 +344,7 @@ function Records({ data, pass }) {
   );
 }
 
-// Every finished session, kept permanently in the database. Downloads as CSV.
+// Every finished session, kept permanently in the database. Downloads as Excel (.xlsx).
 function Archives({ pass, version }) {
   const [list, setList] = useState(null);
   useEffect(() => { rpc('admin_list_archives', { _pass: pass }).then(setList).catch(() => setList([])); }, [pass, version]);
@@ -429,10 +430,11 @@ function SoundSettings({ ev, act }) {
     };
     r.readAsDataURL(file);
   }
+  // NOTE: UI copy below says "CC0 or public domain", but app/public/sounds/CREDITS.md lists running-fanfare.ogg as CC BY 4.0 (Kevin MacLeod) and drama-loop.ogg as own work.
   return (
     <>
       <p className="muted small">Sound plays from the projector laptop only (phones stay silent). On the projector, the first click or key press
-        (for example F for full screen) turns sound on. Every recorded sound is CC0 or public domain; generated sounds are original.
+        (for example F for full screen) turns sound on. Recorded sounds are CC0, CC BY 4.0 (Kevin MacLeod), or organiser-owned; generated sounds are original.
         To compare all options side by side, open the <a href="soundlab.html" target="_blank">Sound Lab</a>.</p>
       <div className="row" style={{ gap: 18, margin: '8px 0 14px' }}>
         <label className="row" style={{ margin: 0 }}>

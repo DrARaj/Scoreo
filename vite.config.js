@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 
 const page = (f) => resolve(import.meta.dirname, 'app', f);
 
-// Five pages, one build. `npm run build` → dist/ (upload that folder to any static host).
+// Six pages, one build. `npm run build` → dist/ (upload that folder to any static host).
 // `npm run dev:ui` hot-reloads the UI and proxies the API to `npm run dev` (port 8787).
 export default defineConfig({
   root: 'app',

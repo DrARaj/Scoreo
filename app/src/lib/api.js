@@ -3,9 +3,27 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import qrcode from 'qrcode-generator';
 
 const { SUPABASE_URL = '', SUPABASE_KEY = '' } = window.PP_CONFIG || {};
+/**
+ * `true` when `window.PP_CONFIG.SUPABASE_URL` is configured (non-empty and not `'YOUR-PROJECT'`).
+ * @type {boolean}
+ */
 export const configured = !!SUPABASE_URL && !SUPABASE_URL.includes('YOUR-PROJECT');
+/**
+ * `true` when running against `local/server.mjs` (`SUPABASE_KEY === 'local'`).
+ * @type {boolean}
+ */
 export const laptop = SUPABASE_KEY === 'local'; // served by local/server.mjs (address can change) vs the online site
 
+/**
+ * Calls a `public.*` PostgreSQL RPC via `POST <SUPABASE_URL>/rest/v1/rpc/<fn>`.
+ * Sends `Authorization: Bearer` only for legacy `eyJ*` JWT keys, and retries HTTP `429`
+ * responses up to 4 times with jittered backoff for Cloudflare quick tunnels.
+ *
+ * @param {string} fn - RPC function name under `public`.
+ * @param {Record<string, any>} [args={}] - Named SQL parameters (prefixed with `_`).
+ * @returns {Promise<any>} Parsed JSON response payload (`null` for `void` RPCs).
+ * @throws {Error} Server `message` (e.g. `P0001` error string) or `` `Server error ${status}` ``.
+ */
 export async function rpc(fn, args = {}) {
   const headers = { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' };
   // legacy anon keys are JWTs and also go in Authorization; publishable keys must not
@@ -31,6 +49,12 @@ function uuid() {
 }
 
 // One random id per browser, kept with no expiry (localStorage, cookie as backup).
+/**
+ * Returns this browser's persistent UUID v4 device identifier from `localStorage['pp_device']` or cookie `pp_device`,
+ * generating one via `crypto.getRandomValues` if absent and writing both stores (10-year `SameSite=Lax` cookie).
+ *
+ * @returns {string} Persistent UUID v4 device ID.
+ */
 export function deviceId() {
   let id = null;
   try { id = localStorage.getItem('pp_device'); } catch (e) {}
@@ -43,7 +67,19 @@ export function deviceId() {
 
 // Server clock: every countdown uses the database's time, not the phone's.
 let offset = 0, bestRtt = Infinity;
+/**
+ * Returns the current epoch timestamp in milliseconds adjusted by the lowest-RTT server clock offset.
+ * @returns {number} Server-aligned epoch ms.
+ */
 export const now = () => Date.now() + offset;
+/**
+ * Calls {@link rpc} and calibrates the local-to-server clock `offset` using the midpoint `(t0 + t1) / 2`
+ * whenever the round-trip time is within 50 ms of the best observed RTT. Expects `r.now` in the response.
+ *
+ * @param {string} fn - RPC function name under `public`.
+ * @param {Record<string, any>} [args] - Named SQL parameters.
+ * @returns {Promise<any>} Parsed JSON response payload containing `now`.
+ */
 export async function timed(fn, args) {
   const t0 = Date.now();
   const r = await rpc(fn, args);
@@ -51,10 +87,31 @@ export async function timed(fn, args) {
   if (t1 - t0 <= bestRtt + 50) { bestRtt = Math.min(bestRtt, t1 - t0); offset = Date.parse(r.now) - (t0 + t1) / 2; }
   return r;
 }
+/**
+ * Computes whole seconds remaining until `closesAt` using server-aligned {@link now}, clamped to `>= 0`.
+ * @param {string | null | undefined} closesAt - ISO-8601 closing timestamp.
+ * @returns {number} Non-negative integer seconds remaining (`0` if falsy or elapsed).
+ */
 export const secondsLeft = (closesAt) => (closesAt ? Math.max(0, Math.ceil((Date.parse(closesAt) - now()) / 1000)) : 0);
+/**
+ * Returns `true` when team `t` has opened voting and still has time remaining.
+ * @param {{ opened_at?: string | null, closes_at?: string | null } | null | undefined} t - Team object.
+ * @returns {boolean}
+ */
 export const isOpen = (t) => !!(t && t.opened_at && secondsLeft(t.closes_at) > 0);
 
 // Poll fn every ms (+ random jitter so 400 phones don't hit the server in lockstep). Pauses when hidden.
+/**
+ * React hook that polls `fn()` every `ms + Math.random() * jitter` ms while `enabled` is true and the tab is visible,
+ * triggering an immediate re-poll when `visibilitychange` restores visibility.
+ *
+ * @template T
+ * @param {() => Promise<T>} fn - Async fetch callback.
+ * @param {number} ms - Base poll interval in milliseconds.
+ * @param {number} [jitter=0] - Maximum random jitter in milliseconds added to each delay.
+ * @param {boolean} [enabled=true] - Whether polling is active.
+ * @returns {[T | null, Error | null, () => Promise<void>]} Tuple of `[data, error, refresh]`.
+ */
 export function usePoll(fn, ms, jitter = 0, enabled = true) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -82,16 +139,19 @@ export function usePoll(fn, ms, jitter = 0, enabled = true) {
   return [data, error, refresh];
 }
 
-// Re-render every `ms` (for countdowns between polls).
+/** Re-renders the component every `ms` milliseconds (default 250 ms) for live countdown displays. */
 export function useNow(ms = 250) {
   const [, set] = useState(0);
   useEffect(() => { const i = setInterval(() => set((n) => n + 1), ms); return () => clearInterval(i); }, [ms]);
   return now();
 }
 
-// Branded QR (the "Leaf" style the organisers picked): soft square modules in navy, leaf-shaped finder eyes with gold
-// centres, and a 2-module quiet zone inside the code. Plain centre (no logo): every module is kept. Level H (30% recovery)
-// was kept as is; the style was checked with the ZXing decoder at several sizes and with blur.
+/**
+ * Branded QR ("Leaf" style): soft square modules in navy, leaf-shaped finder eyes with gold centres,
+ * 2-module quiet zone. Level H (30% recovery). Returns an SVG string sized to its container.
+ * @param {string} text - The URL or text to encode.
+ * @returns {string} Inline SVG markup.
+ */
 const NAVY = '#03314f', GOLD = '#a8742f';
 export function qrSvg(text) {
   const qr = qrcode(0, 'H'); qr.addData(text); qr.make();
@@ -113,9 +173,11 @@ export const qrFrame = (svg, label) =>
   `<div style="line-height:1.15;padding:.6em .4em .7em;color:#fff;font-weight:800;letter-spacing:.1em;text-transform:uppercase;text-align:center">${label}</div></div>`;
 export const pageUrl = (p = '') => new URL('./' + p, location.href).href;
 
-// Laptop mode: the laptop also has a public internet address (a Cloudflare tunnel), so phones on mobile data or any
-// other wifi can open the QR / jury links. Ask for it every few seconds (it appears ~15 s after start and can change
-// if the tunnel restarts); until then, and if the internet is down, links use this page's own (wifi) address.
+/**
+ * Hook that returns the best-known public base URL for QR and jury links.
+ * On the laptop server, polls `/public-url` every 5 s to track the Cloudflare tunnel address.
+ * Falls back to this page's own address if the tunnel is not yet available or the internet is down.
+ */
 export function usePublicBase() {
   const [base, setBase] = useState(pageUrl());
   useEffect(() => {
@@ -131,6 +193,11 @@ export function usePublicBase() {
   return base;
 }
 
+/**
+ * Applies the event's brand colours to the page by setting CSS custom properties
+ * `--brand` and `--gold` on `document.documentElement`.
+ * @param {object|null} ev - Event row (requires `color_primary` and `color_accent`). No-op if falsy.
+ */
 export function applyBrand(ev) {
   if (!ev) return;
   const r = document.documentElement.style;
