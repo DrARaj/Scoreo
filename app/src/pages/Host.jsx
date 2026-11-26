@@ -1,9 +1,9 @@
 // Host control panel (laptop or phone). Everything here calls password-checked database functions.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Lenis from 'lenis';
 import { configured, laptop, rpc, timed, usePoll, useNow, secondsLeft, isOpen, qrSvg, qrFrame, pageUrl, usePublicBase, applyBrand,
   currentLogos, logoWeight, useLogos } from '../lib/api.js';
-import { Masthead, toast, Live, useEnter, Ring, reduced, Credits } from '../ui.jsx';
+import { Masthead, Footer, toast, Live, useEnter, Ring, reduced, Credits } from '../ui.jsx';
 import { MOMENTS, RECORDED, DEFAULT_PICKS, createDirector } from '../lib/showSound.js';
 import * as S from '../lib/sounds.js';
 import { downloadRecord } from '../lib/record.js';
@@ -280,6 +280,10 @@ function Jurors({ data, act, bump }) {
   );
 }
 
+function Field({ id, label, hint, children }) { // one-line label, the control, then the explanation under it
+  return <div className="field"><label htmlFor={id}>{label}</label>{children}{hint && <p className="hint">{hint}</p>}</div>;
+}
+
 function EventForm({ ev, act, bump }) {
   const [f, setF] = useState({ title: ev.title, sub: ev.subtitle, c1: ev.color_primary, c2: ev.color_accent, w: ev.jury_weight,
     aud: ev.jury_weight < 100, round: ev.round_label ?? '', welcome: ev.welcome_line ?? '', theme: ev.theme_line ?? '', footer: ev.footer_line ?? '',
@@ -301,31 +305,85 @@ function EventForm({ ev, act, bump }) {
         'Event settings saved')) bump();
   }
   return (
-    <form onSubmit={save}>
-      <div className="grid2">
-        <div><label htmlFor="e-title">Event title</label><input id="e-title" required value={f.title} onChange={set('title')} /></div>
-        <div><label htmlFor="e-sub">Subtitle</label><input id="e-sub" value={f.sub} onChange={set('sub')} /></div>
-        <div className="row">
-          <div style={{ flex: 1 }}><label htmlFor="e-c1">Main colour</label><input id="e-c1" type="color" value={f.c1} onChange={set('c1')} /></div>
-          <div style={{ flex: 1 }}><label htmlFor="e-c2">Gold / highlight</label><input id="e-c2" type="color" value={f.c2} onChange={set('c2')} /></div>
-        </div>
-        <div><label htmlFor="e-aud">Audience voting (phones)</label>
-          <select id="e-aud" value={f.aud ? 'on' : 'off'} onChange={setAud}>
-            <option value="on">On: audience scores count</option><option value="off">Off: jury only</option></select></div>
-        {f.aud && <div><label htmlFor="e-w">Jury weight in final score (%)</label><input id="e-w" type="number" min="0" max="99" required value={f.w} onChange={set('w')} /></div>}
-        <div><label htmlFor="e-round">Round label</label><input id="e-round" maxLength={200} value={f.round} onChange={set('round')} placeholder="e.g. Round 2, Final" /></div>
-        <div><label htmlFor="e-welcome">Welcome line (big screen, under the subtitle)</label><input id="e-welcome" maxLength={200} value={f.welcome} onChange={set('welcome')} /></div>
-        <div><label htmlFor="e-theme">Theme line (big screen, in quotes)</label><input id="e-theme" maxLength={200} value={f.theme} onChange={set('theme')} /></div>
-        <div><label htmlFor="e-footer">Footer line (phones, jury and results pages)</label><input id="e-footer" maxLength={200} value={f.footer} onChange={set('footer')} /></div>
+    <form onSubmit={save} className="ev-form">
+      <div className="ev-main">
+        <fieldset>
+          <legend>Event</legend>
+          <div className="ev-grid">
+            <Field id="e-title" label="Event title"><input id="e-title" name="title" autoComplete="off" required value={f.title} onChange={set('title')} /></Field>
+            <Field id="e-sub" label="Subtitle" hint="Under the title, in gold italics."><input id="e-sub" name="subtitle" autoComplete="off" value={f.sub} onChange={set('sub')} /></Field>
+            <Field id="e-round" label="Round / stage" hint="E.g. Round 2, Semi-final, Grand Finale. Leave empty for none.">
+              <input id="e-round" name="round" autoComplete="off" maxLength={200} placeholder="Round 2…" value={f.round} onChange={set('round')} /></Field>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Big screen and pages</legend>
+          <div className="ev-grid">
+            <Field id="e-welcome" label="Welcome line" hint="Big screen, under the subtitle. E.g. the host institution.">
+              <input id="e-welcome" name="welcome" autoComplete="off" maxLength={200} value={f.welcome} onChange={set('welcome')} /></Field>
+            <Field id="e-theme" label="Theme line" hint="Big screen, shown in quotes.">
+              <input id="e-theme" name="theme" autoComplete="off" maxLength={200} value={f.theme} onChange={set('theme')} /></Field>
+            <Field id="e-footer" label="Footer line" hint="Bottom of the phone, jury and results pages.">
+              <input id="e-footer" name="footer" autoComplete="off" maxLength={200} value={f.footer} onChange={set('footer')} /></Field>
+          </div>
+          <p className="hint">Leave a line empty to hide it everywhere.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Colours</legend>
+          <div className="ev-grid">
+            <Field id="e-c1" label="Main colour" hint="Header bands and buttons."><input id="e-c1" type="color" value={f.c1} onChange={set('c1')} /></Field>
+            <Field id="e-c2" label="Highlight colour" hint="Gold accents."><input id="e-c2" type="color" value={f.c2} onChange={set('c2')} /></Field>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Scoring</legend>
+          <div className="ev-grid">
+            <Field id="e-aud" label="Audience voting" hint={f.aud ? 'Phones score each pitch 0–10.' : 'Phones cannot vote; the big screen shows no QR code.'}>
+              <select id="e-aud" value={f.aud ? 'on' : 'off'} onChange={setAud}>
+                <option value="on">On: audience scores count</option><option value="off">Off: jury only</option></select></Field>
+            {f.aud && <Field id="e-w" label="Jury share of the final score (%)" hint={`The audience gets the other ${100 - (w || 0)}%.`}>
+              <input id="e-w" type="number" inputMode="numeric" min="0" max="99" required value={f.w} onChange={set('w')} /></Field>}
+          </div>
+          <p className="formula">{f.aud
+            ? <>Final score = jury score × {w || 0}% + audience score × {100 - (w || 0)}%. Audience score = average phone score (0–10) × 10; a team with no audience votes scores 0 there.</>
+            : <>Final score = jury score (each judge's total as a % of the maximum, averaged).</>}</p>
+          <Field id="e-crit" label="Jury criteria" hint="One per line as Name | max marks. Changing them after judges have scored is allowed, and recorded in the log.">
+            <textarea id="e-crit" rows="5" required spellCheck={false} value={f.crit} onChange={set('crit')} /></Field>
+        </fieldset>
+        <button className="btn">Save event settings</button>
       </div>
-      <p className="muted small">Leave a line empty to hide it everywhere. {f.aud
-        ? <>Final = jury score × {w || 0}% + audience average score (0–10, ×10) × {100 - (w || 0)}%</>
-        : <>Jury only: final = jury score. The big screen shows no QR code and phones cannot vote.</>}</p>
-      <label htmlFor="e-crit">Jury criteria, one per line as <em>Name | max marks</em></label>
-      <textarea id="e-crit" rows="6" required value={f.crit} onChange={set('crit')} />
-      <p className="muted small">Changing criteria after judges have scored is allowed but recorded in the public log.</p>
-      <button className="btn">Save event settings</button>
+      <aside className="ev-preview" aria-label="Live preview">
+        <BrandPreview f={f} />
+      </aside>
     </form>
+  );
+}
+
+// Live preview of the unsaved settings: the big screen's welcome page and a phone's header and footer, drawn with the
+// real components and the same type scale (screen.css sizes are in vmin; here 1vmin of a 16:9 screen = 0.5625cqw).
+function BrandPreview({ f }) {
+  const vars = { '--brand': f.c1, '--gold': f.c2 };
+  const QR = useMemo(() => qrSvg(pageUrl()), []);
+  return (
+    <div style={vars}>
+      <p className="pv-label">Big screen: welcome page</p>
+      <div className="pv-screen">
+        <div className="pv-text">
+          <h1>{f.title || 'Event title'}</h1>
+          {f.sub && <p className="pv-sub">{f.sub}</p>}
+          {f.welcome && <p className="pv-welcome">{f.welcome}</p>}
+          {f.theme && <p className="pv-theme">&ldquo;{f.theme}&rdquo;</p>}
+        </div>
+        {f.aud && <div className="pv-qr"><i dangerouslySetInnerHTML={{ __html: QR }} /><span>Scan to vote</span></div>}
+        <div className="pv-credits">{f.round && <p className="pv-round"><i />{f.round}<i /></p>}<Credits /></div>
+      </div>
+      <p className="pv-label">Phone: top and bottom of the page</p>
+      <div className="pv-phone">
+        <Masthead title={f.title || 'Event title'} sub={f.sub} round={f.round} />
+        <div className="pv-gap">…</div>
+        <Footer text={f.footer} />
+      </div>
+    </div>
   );
 }
 
