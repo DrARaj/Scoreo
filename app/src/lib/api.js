@@ -134,6 +134,42 @@ export function usePublicBase() {
 export function applyBrand(ev) {
   if (!ev) return;
   const r = document.documentElement.style;
-  r.setProperty('--brand', ev.color_primary);
-  r.setProperty('--gold', ev.color_accent);
+  if (ev.color_primary) r.setProperty('--brand', ev.color_primary);
+  if (ev.color_accent) r.setProperty('--gold', ev.color_accent);
+  loadBranding(ev.brand_rev);
 }
+
+// Logos (host page, "Logos"): fetched once, and again only when the event's brand_rev changes, so the files never
+// ride on the per-second poll. A failed fetch is retried on the next poll; until then the last logos stay up.
+let brand = { rev: null, logos: [] }, loadingRev = null, brandReady = Promise.resolve();
+const brandListeners = new Set();
+export function loadBranding(rev) {
+  if (rev == null || rev === brand.rev || rev === loadingRev) return brandReady;
+  loadingRev = rev;
+  brandReady = rpc('get_branding')
+    .then((b) => { brand = b; brandListeners.forEach((f) => f(b)); })
+    .catch(() => {})
+    .finally(() => { if (loadingRev === rev) loadingRev = null; });
+  return brandReady;
+}
+// For one-off uses (Excel record, printed jury cards): the logos as they are now, fetched if not loaded yet.
+export async function currentLogos() {
+  if (brand.rev == null) await rpc('get_branding').then((b) => { brand = b; }).catch(() => {});
+  return brand.logos;
+}
+export function useLogos() {
+  const [b, setB] = useState(brand);
+  useEffect(() => { brandListeners.add(setB); setB(brand); return () => brandListeners.delete(setB); }, []);
+  return b.logos;
+}
+// Neighbouring logos with the same heading form one group; '' = a group with no heading.
+export function groupLogos(logos) {
+  const groups = [];
+  for (const l of logos) {
+    const g = groups.at(-1);
+    if (g && g.label === l.group_label) g.logos.push(l); else groups.push({ label: l.group_label, logos: [l] });
+  }
+  return groups;
+}
+// Similar visual weight whatever the shape (height ∝ 1/√aspect); Large gets about twice the area.
+export const logoWeight = (l) => (l.size === 'large' ? 1.45 : 1) / Math.sqrt(+l.aspect || 1);

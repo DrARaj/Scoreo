@@ -1,8 +1,9 @@
 // Host control panel (laptop or phone). Everything here calls password-checked database functions.
 import { useEffect, useRef, useState } from 'react';
 import Lenis from 'lenis';
-import { configured, laptop, rpc, timed, usePoll, useNow, secondsLeft, isOpen, qrSvg, qrFrame, pageUrl, usePublicBase, applyBrand } from '../lib/api.js';
-import { Masthead, toast, Live, useEnter, Ring, reduced, CREDITS } from '../ui.jsx';
+import { configured, laptop, rpc, timed, usePoll, useNow, secondsLeft, isOpen, qrSvg, qrFrame, pageUrl, usePublicBase, applyBrand,
+  currentLogos, logoWeight } from '../lib/api.js';
+import { Masthead, toast, Live, useEnter, Ring, reduced } from '../ui.jsx';
 import { MOMENTS, RECORDED, DEFAULT_PICKS, createDirector } from '../lib/showSound.js';
 import * as S from '../lib/sounds.js';
 import { downloadRecord } from '../lib/record.js';
@@ -25,7 +26,7 @@ export default function Host() {
   useEffect(() => {
     if (err && !live) { sessionStorage.removeItem('pp_host'); toast(err.message, true); setPass(''); }
   }, [err]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => applyBrand(live?.state.event), [live?.state.event.color_primary, live?.state.event.color_accent]);
+  useEffect(() => applyBrand(live?.state.event), [live?.state.event.color_primary, live?.state.event.color_accent, live?.state.event.brand_rev]);
 
   async function act(fn, args = {}, ok) {
     try { await rpc(fn, { _pass: pass, ...args }); } catch (e) { toast(e.message, true); return false; }
@@ -42,7 +43,7 @@ export default function Host() {
   const juryOnly = state.event.jury_weight === 100; // round 2: no audience, so no audience counts or QR prompts
   return (
     <>
-      <Masthead title={state.event.title} sub="Host control" wide />
+      <Masthead title={state.event.title} sub="Host control" round={state.event.round_label} wide />
       <LiveBar juryOnly={juryOnly} t={t} mode={mode} open={open} judges={data.jurors.length} act={act} secs={secs}
         allRevealed={data.team_rows.length > 0 && data.team_rows.every((r) => r.revealed)} />
       <main className="wrap wide">
@@ -212,14 +213,13 @@ function TeamRow({ r, act, bump }) {
 function Jurors({ data, act, bump }) {
   const base = usePublicBase(); // internet address when available, so judges on mobile data can open their link
   const juryUrl = (token) => new URL('jury.html?k=' + token, base).href;
-  function print() {
-    const w = window.open('', '_blank');
+  async function print() {
+    const w = window.open('', '_blank'); // opened first: browsers only allow it straight from the click
+    const list = await currentLogos();
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    // the event credits (the CREDITS list) in one line, in their usual order and proportions, as on the screens
-    const logos = `<div class="lr">${CREDITS.map((g) => g.logos.map(([src, alt, aspect, weight]) => {
-      const img = `<img src="${pageUrl(src)}" alt="${esc(alt)}" style="height:${Math.round(44 * weight / Math.sqrt(aspect))}px">`;
-      return g.name ? `<span class="lk">${img}<span>${esc(g.name)}</span></span>` : img;
-    }).join('')).join('')}</div>`;
+    // the logos from the "Logos" card in one line, in their order and proportions, as on the screens
+    const logos = `<div class="lr">${list.map((l) =>
+      `<img src="${l.src.startsWith('data:') ? l.src : pageUrl(l.src)}" alt="${esc(l.name)}" style="height:${Math.round(44 * logoWeight(l))}px">`).join('')}</div>`;
     w.document.write(`<!doctype html><meta charset="utf-8"><title>Jury cards</title>
       <style>@font-face{font-family:'Alegreya Sans';font-weight:800;src:url(${new URL(sans800, location.href).href}) format('woff2')}
       body{font-family:Georgia,serif;margin:0;color:#03314f}.c{width:48%;display:inline-block;box-sizing:border-box;border:2px solid #c9965e;border-radius:14px;padding:16px;margin:1%;page-break-inside:avoid;text-align:center;vertical-align:top}

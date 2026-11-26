@@ -4,7 +4,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { gsap } from 'gsap';
 import { configured, rpc, timed, usePoll, useNow, now, secondsLeft, qrSvg, usePublicBase, applyBrand } from '../lib/api.js';
-import { Credits, Live, reduced, ROUND } from '../ui.jsx';
+import { Credits, Live, reduced } from '../ui.jsx';
 import { startWalk, stepWalk } from '../lib/walk.js';
 import SplitText from '../bits/SplitText.jsx';
 import BlurText from '../bits/BlurText.jsx';
@@ -26,7 +26,7 @@ export default function Screen() {
   const [results] = usePoll(() => rpc('get_results'), 2000, 0, configured);
   useNow(250);
   const ev = state?.event, t = state?.team;
-  useEffect(() => applyBrand(ev), [ev?.color_primary, ev?.color_accent]);
+  useEffect(() => applyBrand(ev), [ev?.color_primary, ev?.color_accent, ev?.brand_rev]);
   const rt = t && results?.teams.find((x) => x.id === t.id);
   const url = usePublicBase();                    // internet address when available, so any phone can open it
   const QR = useMemo(() => qrSvg(url), [url]);
@@ -90,14 +90,14 @@ export default function Screen() {
       {!reduced() && gpuOk && <Suspense fallback={null}><ShaderBg mood={mood} /></Suspense>}
       <div className="scr-scrim" />
       {shown?.kind === 'idle' && <img className="s-campus" src="brand/campus.webp" alt="" />}
-      {shown?.kind === 'idle' && <div className="s-credits"><p className="s-round"><i />{ROUND}<i /></p><Credits loop /></div>}
+      {shown?.kind === 'idle' && <div className="s-credits">{ev?.round_label && <p className="s-round"><i />{ev.round_label}<i /></p>}<Credits loop /></div>}
       <div className="scr-top">
         {/* partner credits stay up on every scene: a compact plate here, the full labelled rail on the welcome screen.
             No title beside it: the welcome screen carries the title, every other scene has its own heading. */}
         {/* voting, result, leaderboard and winners: every logo on one plate, the event title beside it */}
         {['voting', 'reveal', 'board', 'winners'].includes(shown?.kind)
           ? <div className="scr-brand"><Credits labels={false} replay={shown.key} />
-            <div className="scr-title"><strong>{ev?.title}</strong><span>{ev?.subtitle}</span><em>{ROUND}</em></div></div>
+            <div className="scr-title"><strong>{ev?.title}</strong><span>{ev?.subtitle}</span>{ev?.round_label && <em>{ev.round_label}</em>}</div></div>
           : shown && shown.kind !== 'idle' && <div className="scr-brand"><Credits labels={false} replay={shown.key} /></div>}
         {/* small QR during the pitch; while voting it moves into the scene, large; none on the result or leaderboard.
             Always the same address. */}
@@ -151,8 +151,9 @@ function Idle({ ev, url, QR, juryOnly }) {
       <div>
         <SplitText text={ev.title} tag="h1" textAlign="left" splitType="words" delay={90} duration={0.9} from={{ opacity: 0, y: 60 }} />
         <p className="s-sub">{ev.subtitle}</p>
-        <p className="s-conclave">ACIES 2026 · 9th Annual Conclave · IIPH Gandhinagar</p>
-        <p className="s-theme">&ldquo;Advancing Health through Innovation, Equity and Resilience&rdquo;</p>
+        {/* welcome and theme lines: host page, "Event, branding and scoring"; an empty line is not shown */}
+        {ev.welcome_line && <p className="s-conclave">{ev.welcome_line}</p>}
+        {ev.theme_line && <p className="s-theme">&ldquo;{ev.theme_line}&rdquo;</p>}
         {/* after the winners the event is over: thank people, and no QR (there is nothing left to vote on) */}
         {ev.winners_shown && <p className="s-thanks">Thank you for joining us. Congratulations to every team.</p>}
       </div>

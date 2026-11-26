@@ -2,13 +2,11 @@
 // One workbook, four sheets: Standings, Jury scores, Audience ballots, Host log. Used for this session and for archives.
 // exceljs is loaded only when someone clicks download.
 
-import { ROUND } from '../ui.jsx';
+import { currentLogos } from './api.js';
 
 const NAVY = 'FF03314F', GOLD = 'FFC9965E', GOLD_DARK = 'FF8A5D2B', INK = 'FF1F2A33', MUTED = 'FF5B6B78';
 const ZEBRA = 'FFF7F4EE', WINNER = 'FFF3DFB5', LINE = 'FFDDD5C6';
 const FONT = 'Calibri';
-// logo files with their width/height ratio, in the order they appear on the event credits (a third entry would be written under its mark)
-const LOGOS = [['brand/iiph.png', 1.71], ['brand/phgtbi.png', 2.45], ['brand/sghi.svg', 1.25], ['brand/nsphi.png', 1.89]];
 const LOGO_H = 54; // px
 
 // All logos (PNG and SVG) drawn side by side onto one canvas: Excel gets a single PNG strip, so nothing can overlap.
@@ -16,7 +14,9 @@ const LOGO_H = 54; // px
 async function logoStrip() {
   const S = 3, gap = 26 * S, h = LOGO_H * S; // drawn at 3x for sharp printing
   await document.fonts.load(`800 ${12 * S}px "Alegreya Sans"`).catch(() => {}); // the lockup font, as on the screens
-  const imgs = (await Promise.all(LOGOS.map(([src, aspect, name]) => new Promise((resolve) => {
+  // the logos from the host page, in their order (built-in files or uploaded images), each at its own proportions
+  const logos = (await currentLogos()).map((l) => [l.src, +l.aspect]);
+  const imgs = (await Promise.all(logos.map(([src, aspect, name]) => new Promise((resolve) => {
     const img = new Image();
     img.onload = () => resolve({ img, name, w: Math.round(h * aspect) });
     img.onerror = () => resolve(null);
@@ -62,7 +62,7 @@ function sheet(wb, logos, ev, { name, heading, note, cols, rows, highlight }) {
   if (logos) ws.addImage(wb.addImage({ base64: logos.base64, extension: 'png' }), { tl: { col: 0.1, row: 0.1 }, ext: { width: logos.w, height: logos.h } });
   // rows 2 to 5: event title, subtitle, what this sheet is (gold rule under it), an optional note
   Object.assign(band(2, 30), { value: ev.title || 'Pitch Poll', font: { name: FONT, size: 20, bold: true, color: { argb: NAVY } }, alignment: { vertical: 'bottom' } });
-  Object.assign(band(3, 18), { value: `${ev.subtitle || ''} · ${ROUND}`, font: { name: FONT, size: 12, italic: true, color: { argb: GOLD_DARK } } });
+  Object.assign(band(3, 18), { value: [ev.subtitle, ev.round_label].filter(Boolean).join(' · '), font: { name: FONT, size: 12, italic: true, color: { argb: GOLD_DARK } } });
   Object.assign(band(4, 24), {
     value: { richText: [{ text: heading, font: { name: FONT, size: 13, bold: true, color: { argb: INK } } },
       { text: `      Record generated ${stamp()}`, font: { name: FONT, size: 10, color: { argb: MUTED } } }] },

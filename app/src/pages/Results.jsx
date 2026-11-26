@@ -11,7 +11,7 @@ const rank = (r) => r.teams.filter((t) => t.revealed).sort((a, b) => b.final - a
 export default function Results() {
   const [r] = usePoll(() => rpc('get_results'), 5000, 0, configured);
   useEffect(() => { if (reduced()) return; const l = new Lenis({ autoRaf: true }); return () => l.destroy(); }, []);
-  useEffect(() => applyBrand(r?.event), [r?.event.color_primary, r?.event.color_accent]);
+  useEffect(() => applyBrand(r?.event), [r?.event.color_primary, r?.event.color_accent, r?.event.brand_rev]);
   const ref = useRef(null);
   const ranked = r ? rank(r) : [];
   const key = ranked.map((t) => t.id).join();
@@ -29,7 +29,7 @@ export default function Results() {
 
   return (
     <>
-      <Masthead title={r.event.title} sub="Results" wide />
+      <Masthead title={r.event.title} sub="Results" round={r.event.round_label} wide />
       <main className="wrap wide" ref={ref} style={{ paddingBottom: 40 }}>
         <section className="card">
           <SplitText text="Standings" tag="h1" textAlign="left" delay={50} duration={0.7} />
@@ -65,7 +65,7 @@ export default function Results() {
         </section>
 
       </main>
-      <Footer />
+      <Footer text={r.event.footer_line} />
     </>
   );
 }

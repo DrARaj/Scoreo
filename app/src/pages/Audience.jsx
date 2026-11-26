@@ -21,7 +21,7 @@ export default function Audience() {
   const [pending, setPending] = useState(null); // the score waiting for "Lock"
   const [sending, setSending] = useState(false);
   const ev = state?.event, t = state?.team;
-  useEffect(() => applyBrand(ev), [ev?.color_primary, ev?.color_accent]);
+  useEffect(() => applyBrand(ev), [ev?.color_primary, ev?.color_accent, ev?.brand_rev]);
   useEffect(() => { setScore(null); setPending(null); }, [t?.id]);
 
   const left = t ? secondsLeft(t.closes_at) : 0;
@@ -51,7 +51,7 @@ export default function Audience() {
 
   return (
     <>
-      <Masthead title={ev?.title ?? 'Public Health Innovation Challenge'} sub={ev?.subtitle ?? 'ACIES 2026'} compact={view === 'vote' || view === 'confirm'} />
+      <Masthead title={ev?.title ?? 'Public Health Innovation Challenge'} sub={ev?.subtitle ?? ''} round={ev?.round_label} compact={view === 'vote' || view === 'confirm'} />
       <ClickSpark sparkColor={SPARKS} sparkCount={14} sparkRadius={46} sparkSize={16} shape="star" duration={700} disabled={reduced()}>
         <main className="wrap" aria-live="polite" style={{ minHeight: '60vh' }}>
           <section className="card" ref={stage} key={view}>
@@ -114,7 +114,7 @@ export default function Audience() {
           </section>
         </main>
       </ClickSpark>
-      <Footer />
+      <Footer text={ev?.footer_line} />
     </>
   );
 }
