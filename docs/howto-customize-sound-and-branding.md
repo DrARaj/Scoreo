@@ -1,13 +1,13 @@
 # How to customize sound and branding
 
-Configure projector audio cues across all 14 show moments, upload custom audio tracks, and update the event title, colours, jury weight, and scoring criteria.
+Configure projector audio cues across all 14 show moments, upload custom audio tracks, and update the event text, round / stage, logos, colours, audience voting and scoring criteria.
 
 ## Prerequisites
 
 - A running Pitch Poll instance (local via `npm start` / `npm run dev` or online on Netlify + Supabase)
 - The host password (`change-me` on a fresh local database)
 - Optional custom audio files (`mp3`, `ogg`, `wav`, or `m4a`), each **3 MB or smaller** (`<= 3,145,728` bytes)
-- Node.js + `npm run build` if you need to replace compiled static brand images (`app/public/brand/`)
+- Node.js + `npm run build` only if you need to change compiled static files (the welcome background or favicon); text lines and logos are edited on the host page
 
 ---
 
@@ -19,7 +19,7 @@ Configure projector audio cues across all 14 show moments, upload custom audio t
 2. Click **▶** next to any moment or use **▶ Hear a 20-second vote** and **▶ Hear a reveal** to audition cues together. Use **■ Stop loops** to silence looping previews.
 3. Click **Copy picks** if you want a JSON export of your choices.
 
-> **Note:** `soundlab.html` is an offline sandbox—"Nothing here changes the live show." Your selections are stored in browser `localStorage` under `pp_sound_picks`. Because `app/public/sound-lab/` is gitignored and absent by default (`sound-lab/manifest.json` is optional), Sound Lab shows only the built-in generated (`gen`) and `off` options unless you add your own local `app/public/sound-lab/manifest.json` and candidate files.
+> **Note:** `soundlab.html` is an offline sandbox,"Nothing here changes the live show." Your selections are stored in browser `localStorage` under `pp_sound_picks`. Because `app/public/sound-lab/` is gitignored and absent by default (`sound-lab/manifest.json` is optional), Sound Lab shows only the built-in generated (`gen`) and `off` options unless you add your own local `app/public/sound-lab/manifest.json` and candidate files.
 
 ---
 
@@ -55,31 +55,43 @@ Sound plays from the **projector screen** (`screen.html`) only; audience and jud
    - The browser base64-encodes the file and calls `admin_set_custom_sound` (enforcing `<= 4,200,000` base64 characters; `local/server.mjs` caps HTTP request bodies at `6,000,000` bytes). Once uploaded, the host automatically switches that moment to **Your uploaded file** (`custom`), and `--mirror` backups replicate it automatically.
    - Click **Remove** to delete a custom file from `app.custom_sounds` (if `custom` was selected, the row switches back to `gen`).
 
-> **Licence attribution note:** Although `host.html` UI text says `"Every recorded sound is CC0 or public domain"`, `app/public/sounds/CREDITS.md` records that `applause.wav` is CC0, `drama-loop.ogg` is the organiser's own work, and `running-fanfare.ogg` is **CC BY 4.0** (Kevin MacLeod, incompetech.com — retain attribution when using the recorded `fanfare`).
+> **Licence attribution note:** Although `host.html` UI text says `"Every recorded sound is CC0 or public domain"`, `app/public/sounds/CREDITS.md` records that `applause.wav` is CC0, `drama-loop.ogg` is the organiser's own work, and `running-fanfare.ogg` is **CC BY 4.0** (Kevin MacLeod, incompetech.com: retain attribution when using the recorded `fanfare`).
 
 ---
 
-## Customize event title, colours, jury weight, and scoring criteria
+## Customize the event text, round / stage, logos, colours and scoring
 
-1. In `host.html`, expand **Event, branding and scoring**.
-2. Edit any runtime field:
-   - **Event title** (`title`, required) and **Subtitle** (`subtitle`)
-   - **Main colour** (`color_primary`, updates CSS `--brand`) and **Gold / highlight** (`color_accent`, updates CSS `--gold`)
-   - **Jury weight in final score (%)** (`0–100`; `100` enables Round 2 jury-only mode and hides all audience voting UI; `< 100` enables audience `0–10` voting and QR codes)
-   - **Jury criteria** (one per line as `Name | max marks`, e.g. `Innovation | 10`; every `max` must be `> 0`)
-3. Click **Save event settings**.
+All of this is stored in the database, so you edit it on the host page. No code change and no rebuild. For the full event routine see [How to run a new event, round or year](howto-run-a-new-event.md).
 
-> **Important limitations:**
+1. In `host.html`, expand **Event, branding and scoring**. It is grouped. A **live preview** beside the form (the 16:9 big-screen welcome page, plus a phone header and footer) updates while you type, before you save.
+2. Edit the fields:
+   - **Event**: **Event title** (required), **Subtitle**, and **Round / stage** (for example `Round 2`, `Semi-final`, `Grand Finale`; up to 200 characters; empty hides it).
+   - **Big screen and pages**: **Welcome line** (big screen, under the subtitle), **Theme line** (big screen, shown in quotes) and **Footer line** (bottom of the phone, jury and results pages). Each is up to 200 characters. **An empty line is hidden everywhere.**
+   - **Colours**: **Main colour** (`color_primary`, CSS `--brand`) and **Highlight colour** (`color_accent`, CSS `--gold`).
+   - **Scoring**: **Audience voting** **On** or **Off**, **Jury share of the final score (%)** (shown only when On; `0–99`, and switching On starts at 75), and **Jury criteria** (one per line as `Name | max marks`, e.g. `Innovation | 10`; every `max` must be `> 0`). Off means `jury_weight = 100`: the QR code and all audience figures are hidden and the database refuses phone votes.
+3. Click **Save event settings**. Saving the text lines raises the branding revision, so open pages fetch the new text and logos within a few seconds.
+
+### Logos
+
+1. Expand the **Logos** card. The logos appear, left to right, on the big screen, every phone, the jury and results pages, the printed jury cards and the Excel record. A preview above the table shows the row.
+2. Click **Upload logo…** and choose a PNG, JPG, SVG or WebP file. **Each file must be 1 MB or smaller** (the database stores up to 1,400,000 base64 characters), and **at most 16 logos** are allowed. The image must not be extremely long or thin (width between 0.2 and 8 times its height).
+3. In the table, set each logo's **Name** and **Heading**. **Logos next to each other with the same heading form one group** under that heading (for example "Organised by"). Leave the heading empty for no heading.
+4. Set **Size** to **Normal** or **Large**. **Large** makes a logo about twice the size of the others.
+5. Use the arrows in **Order** to move a logo left or right. **Replace image** swaps the picture and keeps the name, heading and size. **Delete** removes the logo from every page.
+
+The database starts with four logos: IIPH, PHG-TBI (Large) and SGHI, all under the heading "Organised by", then NSPHI with no heading. They are added once and are not added again if you delete them.
+
+> **Limitations:**
 > - **Criteria changes after scoring:** Editing criteria after any judge has submitted scores is allowed, but recorded in the public host log as `criteria_changed_after_scoring`.
-> - **`logo_url` has no UI:** `app.event.logo_url` exists in the database schema (`supabase/schema.sql`), but `host.html` has no input field for it and no page renders `logo_url`.
-> - **Static assets require a rebuild:** Partner credit logos (`app/public/brand/iiph.png`, `phgtbi.png`, `sghi.svg`, `nsphi.png`), the welcome background (`campus.webp`), the favicon (`alpha.svg`), the `ROUND` badge (`app/src/ui.jsx`), and secondary palette variables (`app/src/styles.css`) are compiled/static files. To change them, edit the files and run `npm run build` (and redeploy `dist/` if online).
+> - **`logo_url` is not used:** `app.event.logo_url` exists in the schema, but no page renders it. Use the **Logos** card.
+> - **Still static files:** the welcome background (`campus.webp`), the favicon (`alpha.svg`) and secondary palette variables (`app/src/styles.css`) are compiled files. To change them, edit the files and run `npm run build` (and redeploy if online).
 
 ---
 
 ## Verification
 
-1. Open `screen.html` and `results.html` (and reload if already open) to confirm the updated **Event title**, **Subtitle**, and `--brand` / `--gold` colours appear.
-2. If you changed **Jury weight in final score (%)** below `100`, verify the QR code appears on `screen.html` and the `0–10` meter appears on `index.html`; if `100`, verify `index.html` displays `"This round is scored by the jury only"`.
+1. Open `screen.html` and `results.html` (and reload if already open) to confirm the updated **Event title**, **Subtitle**, **Round / stage**, **Welcome line**, **Theme line**, **Footer line**, logos and `--brand` / `--gold` colours appear. Compare them with the live preview.
+2. If **Audience voting** is On (`jury_weight` below `100`), verify the QR code appears on `screen.html` and the `0–10` meter appears on `index.html`; if Off, verify `index.html` displays `"This round is scored by the jury only"`.
 3. Open a `jury.html?k=<token>` link when a team is open for scoring and verify the criterion names and maximums match your **Jury criteria** list.
 4. On `screen.html`, ensure sound is unlocked (click or press **F**), trigger a moment or **▶ Preview** in `host.html`, and check `window.__ppSound` in browser DevTools to confirm the expected `{ at, m, c }` entries were logged.
 
@@ -98,6 +110,7 @@ Sound plays from the **projector screen** (`screen.html`) only; audience and jud
 
 ## Related
 
-- [Operator reference](reference.md) — pages, launchers, sound summary, and archives
-- [API, local server, storage, and library reference](reference-api.md) — `admin_set_event`, `admin_set_sound`, `admin_set_custom_sound`, and `window.__ppSound`
-- [Round 2 jury-only guide](round-2.md) — toggling between `jury_weight = 100` and audience voting
+- [Operator reference](reference.md): pages, launchers, sound summary, and archives
+- [API, local server, storage, and library reference](reference-api.md): `admin_set_event`, `admin_set_sound`, `admin_set_custom_sound`, and `window.__ppSound`
+- [How to run a new event, round or year](howto-run-a-new-event.md): the full routine for a new event
+- [Round 2 jury-only guide](round-2.md): the Round 2 plan and the audience On/Off setting

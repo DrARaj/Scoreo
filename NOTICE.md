@@ -22,6 +22,19 @@ own licences. Pitch Poll's licence does not cover them.
 
 Each package's full licence text is in its folder under `node_modules/`.
 
+### Desktop app (`desktop/`)
+
+The Windows desktop app ([docs/desktop-app.md](docs/desktop-app.md)) has its own `desktop/package.json`.
+
+| Package | Licence | Where used |
+|---|---|---|
+| `electron` | MIT | The program shell (Chromium and Node.js) that the installer and the portable file carry |
+| `electron-builder` | MIT | Build tool that makes `Pitch Poll Setup 1.0.0.exe` and `PitchPoll-portable-1.0.0.exe`; not shipped inside the app |
+| `@electric-sql/pglite` | Apache-2.0 | Bundled in the app: runs the laptop database |
+| `qrcode-generator` | MIT | Bundled in the app: draws the "Control from your phone" QR code |
+
+Electron also carries Chromium and other open-source parts under their own licences; Electron's licence files ship inside the installed app folder.
+
 ## UI components
 
 `app/src/bits/` adapts components from [react-bits](https://github.com/DavidHDev/react-bits) by David Haz,
@@ -43,8 +56,8 @@ Gloock, Alegreya and Alegreya Sans (`app/src/fonts/`), from Google Fonts, under 
 ## Logos
 
 `app/public/brand/` contains the event graphics:
-- **On-screen credit rail (`2nd-round`, 4 logos):** `iiph.png` (IIPH Gandhinagar), `phgtbi.png` (PHG-TBI), `sghi.svg` (SGHI, redrawn from the competition poster), and `nsphi.png` (NSPHI). They are shown only to credit the event's organisers and partners; get the owners' permission before using them anywhere else.
-- **`alpha.svg` (ACIES 2026):** kept on `2nd-round` **as the browser tab favicon only** (`app/*.html`), removed from the on-screen credit rail and Excel export.
+- **On-screen credit rail (4 starting logos, seeded once into the `app.logos` table; the host can change them on the host page):** `iiph.png` (IIPH Gandhinagar), `phgtbi.png` (PHG-TBI), `sghi.svg` (SGHI, redrawn from the competition poster), and `nsphi.png` (NSPHI). They are shown only to credit the event's organisers and partners; get the owners' permission before using them anywhere else.
+- **`alpha.svg` (ACIES 2026):** used **as the browser tab favicon only** (`app/*.html`) and as the desktop app icon, not in the on-screen credit rail or the Excel export. The app icon (`desktop/build/icon.png`, made by `desktop/scripts/icon.mjs`) is the ACIES alpha mark on a white background.
 - **`campus.webp`:** IIPH Gandhinagar campus photograph displayed on the projector welcome screen.
 
 ## Hosted services and local tunnel

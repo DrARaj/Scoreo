@@ -12,7 +12,9 @@ You'll start Pitch Poll on one laptop, run a complete pitch, scoring, and reveal
 
 ## Step 1: Start the local server and log in as host
 
-Start Pitch Poll in `--fresh` mode so it builds the web pages, prepares a clean session, and launches the local server on port `8787`:
+**Route A: the desktop app (Windows, no command line).** Open **Pitch Poll**, and on the **Event** tab under **Offline event** click **New session**. The host window and the big screen open by themselves, with sound on. Log in on the host window with `change-me`. Skip to Step 2. (To run against the online site instead, use **Start online event**; see [desktop-app.md](../desktop-app.md).)
+
+**Route B: the command line or the `.bat` launcher.** Start Pitch Poll in `--fresh` mode so it builds the web pages, prepares a clean session, and launches the local server on port `8787`:
 
 - **Windows (one click):** double-click `Start Pitch Poll.bat` in the project folder. It installs dependencies if needed, runs `npm run build`, starts the server, and opens the host panel and fullscreen projector.
 - **Command line (Windows, macOS, or Linux):**
@@ -55,9 +57,9 @@ You should see the host live bar at the top and a red reminder card warning you 
 
 1. Expand **Teams**, enter `Demo Team` (with an optional one-line pitch), and click **Add team**.
 2. Expand **Jury**, enter `Judge 1`, and click **Add judge**. Copy or click the judge's personal `jury.html?k=...` link and open it in a second browser tab.
-3. Check the **Round 2 scoring default (`jury_weight = 100`)**:
-   - By default, **Jury weight in final score (%)** is `100` (jury-only scoring). The projector hides the QR code and audience bars, and `index.html` tells phones `"This round is scored by the jury only"`.
-   - **Optional audience rehearsal check:** if you also want to test phone `0–10` voting, expand **Event, branding and scoring**, set **Jury weight in final score (%)** to `75`, and click **Save event settings**. Open the audience page (`http://<your-ip>:8787/` or scan the QR on `screen.html`) in another tab.
+3. Check the scoring default (`jury_weight = 100`):
+   - By default **Audience voting** is **Off** (jury-only scoring, `jury_weight = 100`). The projector hides the QR code and audience bars, and `index.html` tells phones `"This round is scored by the jury only"`.
+   - **Optional audience rehearsal check:** if you also want to test phone `0–10` voting, expand **Event, branding and scoring**, set **Audience voting** to **On** (the jury share starts at 75%), and click **Save event settings**. Open the audience page (`http://<your-ip>:8787/` or scan the QR on `screen.html`) in another tab.
 
 ---
 
@@ -65,8 +67,8 @@ You should see the host live bar at the top and a red reminder card warning you 
 
 1. Open `screen.html` in a second window or on a second monitor. If you opened it manually in a regular browser tab instead of the Windows Edge launcher, click anywhere or press **F** to enable fullscreen and sound.
 2. In `host.html` under **Running order**:
-   - Click **Show on screen** next to `Demo Team` — the projector slides to `"Now pitching"`.
-   - Click **Open voting** (60 s default countdown) — the projector starts the countdown ring and suspense audio.
+   - Click **Show on screen** next to `Demo Team`: the projector slides to `"Now pitching"`.
+   - Click **Open voting** (60 s default countdown): the projector starts the countdown ring and suspense audio.
 3. Score the pitch:
    - In the `jury.html?k=...` tab, move all four criterion sliders (`Innovation`, `Public-health impact`, `Feasibility`, `Scalability`, each out of `10`), then click **Review and submit** → **Submit scores**.
    - *(Only if you lowered `jury_weight` below `100`)* In the audience tab (`index.html`), drag the `0–10` slider, click **Give <N> out of 10**, and click **🔒 Lock my vote**.
@@ -86,10 +88,11 @@ Before going live with real participants, expand **New event and archives** in `
 
 ## What you built
 
-You ran a complete local Pitch Poll event from startup to Excel export—controlling the projector stage, collecting locked jury (and optional audience) scores, revealing results, and resetting cleanly into an archived rehearsal.
+You ran a complete local Pitch Poll event from startup to Excel export,controlling the projector stage, collecting locked jury (and optional audience) scores, revealing results, and resetting cleanly into an archived rehearsal.
 
 **Next steps:**
 - [Event day checklist and live runbook](../event-day.md)
+- [How to run a new event, round or year](../howto-run-a-new-event.md): the full routine for a real event
 - [Round 2 jury-only checklist](../round-2.md)
 - [How to customize sound and branding](../howto-customize-sound-and-branding.md)
 - [Operator reference (pages, launchers, flags, and archives)](../reference.md)

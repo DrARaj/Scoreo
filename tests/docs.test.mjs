@@ -510,15 +510,16 @@ describe('Tier 1: Feature Coverage', () => {
   });
 
   // --- F2 PostgreSQL RPC Surface (5 tests) ---
-  test('Tier 1 [F2]: supabase/schema.sql defines exactly 25 public.* RPCs', () => {
+  test('Tier 1 [F2]: supabase/schema.sql defines exactly 31 public.* RPCs', () => {
     const sql = readCodeFile('supabase/schema.sql');
     const { rpcs, granted } = extractPublicRpcs(sql);
-    assert.equal(rpcs.length, 25, `Expected 25 public.* RPCs, found ${rpcs.length}`);
+    // 25 until 2026-11-26; + get_branding, admin_set_branding, admin_save_logo, admin_delete_logo, admin_order_logos, get_version
+    assert.equal(rpcs.length, 31, `Expected 31 public.* RPCs, found ${rpcs.length}`);
     assert.deepEqual([...new Set(rpcs.map((r) => r.name))].sort(), [...new Set(granted)].sort(),
       'public.* RPC definitions must match GRANT EXECUTE ... TO anon 1:1');
   });
 
-  test('Tier 1 [F2]: docs/reference-api.md documents all 25 public.* RPCs parsed live from schema.sql', () => {
+  test('Tier 1 [F2]: docs/reference-api.md documents all 31 public.* RPCs parsed live from schema.sql', () => {
     const sql = readCodeFile('supabase/schema.sql');
     const { rpcs } = extractPublicRpcs(sql);
     const refApi = readDocFile('docs/reference-api.md');
@@ -554,10 +555,11 @@ describe('Tier 1: Feature Coverage', () => {
   });
 
   // --- F3 Local Server CLI, Routes, Env & Launchers (5 tests) ---
-  test('Tier 1 [F3]: docs/reference-api.md documents all 12 CLI flags parsed from local/server.mjs', () => {
+  test('Tier 1 [F3]: docs/reference-api.md documents all 13 CLI flags parsed from local/server.mjs', () => {
     const serverJs = readCodeFile('local/server.mjs');
     const spec = extractServerSpec(serverJs);
-    assert.equal(spec.flags.length, 12, `Expected 12 CLI flags in local/server.mjs, found ${spec.flags.length}: ${spec.flags.join(', ')}`);
+    // 12 until 2026-11-26; + --home (the desktop app's writable working folder)
+    assert.equal(spec.flags.length, 13, `Expected 13 CLI flags in local/server.mjs, found ${spec.flags.length}: ${spec.flags.join(', ')}`);
     const refApi = readDocFile('docs/reference-api.md');
     const missing = spec.flags.filter((f) => !refApi.includes(`--${f}`));
     assert.deepEqual(missing, [], `docs/reference-api.md missing CLI flags: ${missing.map((f) => '--' + f).join(', ')}`);
@@ -740,11 +742,11 @@ describe('Tier 1: Feature Coverage', () => {
     assert.match(arch, /app\b[\s\S]*public/i);
   });
 
-  test('Tier 1 [F6]: CONTRIBUTING.md has setup, branch workflow (master vs 2nd-round), test suite guide, and schema rules', () => {
+  test('Tier 1 [F6]: CONTRIBUTING.md has setup, branch workflow (master vs next), test suite guide, and schema rules', () => {
     const contrib = readDocFile('CONTRIBUTING.md');
     assert.match(contrib, /\bnpm test\b/);
     assert.match(contrib, /\bmaster\b/);
-    assert.match(contrib, /\b2nd-round\b/);
+    assert.match(contrib, /\bnext\b/); // two branches since 2026-11-26 (ADR-012)
     assert.match(contrib, /pg_safeupdate|WHERE/i);
     assert.match(contrib, /Playwright|stress_event\.py|mirror_test\.mjs/i);
   });
@@ -918,7 +920,8 @@ describe('Tier 2: Boundary & Corner Cases', () => {
     const root = getDocsRoot();
     const hits = [];
     for (const rel of listMarkdownFiles()) {
-      if (rel === 'CHANGELOG.md') continue;
+      // CHANGELOG and accepted ADRs are history: they may describe the old histogram, and ADRs are never rewritten
+      if (rel === 'CHANGELOG.md' || rel.replace(/\\/g, '/').startsWith('docs/decisions/')) continue;
       const lines = stripMarkdownCode(readFileSync(join(root, rel), 'utf8'), { keepInline: true }).split(/\r?\n/);
       for (let i = 0; i < lines.length; i++) {
         const l = lines[i];
@@ -1167,7 +1170,8 @@ describe('Tier 2: Boundary & Corner Cases', () => {
     const missingRoot = join(CODE_ROOT, '__nonexistent_pp_docs_root__');
     const res = spawnSync(process.execPath, ['--test', '--test-name-pattern', 'Tier 1 \\[F1\\]: all 9 root', 'tests/docs.test.mjs'], {
       cwd: CODE_ROOT,
-      env: { ...process.env, PP_DOCS_ROOT: missingRoot },
+      // without clearing NODE_TEST_CONTEXT the nested run reports to this runner and always exits 0
+      env: { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'NODE_TEST_CONTEXT')), PP_DOCS_ROOT: missingRoot },
       encoding: 'utf8',
     });
     assert.notEqual(res.status, 0, 'Expected non-zero exit code when PP_DOCS_ROOT points to missing dir');
@@ -1386,10 +1390,12 @@ describe('Tier 3: Cross-Feature Combinations', () => {
 // TIER 4: REAL-WORLD APPLICATION SCENARIOS (10 tests)
 // =====================================================================
 describe('Tier 4: Real-World Application Scenarios', () => {
-  test('Tier 4 [F8]: npm test executes and passes all 30 unit/DB tests', () => {
+  test('Tier 4 [F8]: npm test executes and passes all 39 unit/DB tests', () => {
     assert.ok(existsSync(join(CODE_ROOT, 'node_modules')), 'node_modules missing at repo root');
-    const out = execSync('npm test', { cwd: CODE_ROOT, encoding: 'utf8', stdio: 'pipe' });
-    assert.match(out, /pass\s+30\b/i, `Expected 30 passing tests in npm test output:\n${out}`);
+    // a nested node --test reports to this runner instead of printing unless NODE_TEST_CONTEXT is cleared
+    const { NODE_TEST_CONTEXT, ...cleanEnv } = process.env;
+    const out = execSync('npm test', { cwd: CODE_ROOT, encoding: 'utf8', stdio: 'pipe', env: cleanEnv });
+    assert.match(out, /pass\s+39\b/i, `Expected 39 passing tests in npm test output:\n${out}`);
     assert.match(out, /fail\s+0\b/i, `Expected 0 failing tests in npm test output:\n${out}`);
   });
 
@@ -1413,7 +1419,9 @@ describe('Tier 4: Real-World Application Scenarios', () => {
 
   test('Tier 4 [F8]: every npm script referenced in README.md, CONTRIBUTING.md, CLAUDE.md exists in package.json', () => {
     const pkg = JSON.parse(readCodeFile('package.json'));
-    const valid = new Set(Object.keys(pkg.scripts || {}));
+    // the desktop app has its own package.json (desktop/): its scripts (e2e, dist, stage...) are valid too
+    const desk = existsSync(join(CODE_ROOT, 'desktop', 'package.json')) ? JSON.parse(readCodeFile('desktop/package.json')) : { scripts: {} };
+    const valid = new Set([...Object.keys(pkg.scripts || {}), ...Object.keys(desk.scripts || {})]);
     const re = /\bnpm\s+(?:run\s+)?([a-zA-Z0-9:_-]+)\b/g;
     const builtins = new Set(['install', 'ci', 'i', 'audit', 'fund', 'ls', 'version', 'exec', 'help', 'init']);
     for (const rel of ['README.md', 'CONTRIBUTING.md', 'CLAUDE.md']) {
@@ -1505,11 +1513,12 @@ describe('Tier 4: Real-World Application Scenarios', () => {
     });
   });
 
-  test('Tier 4 [F6/F8]: repo invariants preserved (package.json version 1.0.0, no VERSION file, Screen.jsx:154 intact)', () => {
+  test('Tier 4 [F6/F8]: repo invariants preserved (package.json version 1.0.0, no VERSION file, welcome line from the host page)', () => {
     const pkg = JSON.parse(readCodeFile('package.json'));
     assert.equal(pkg.version, '1.0.0');
     assert.equal(existsSync(join(CODE_ROOT, 'VERSION')), false);
     const screenJsx = readCodeFile('app/src/pages/Screen.jsx');
-    assert.ok(screenJsx.includes('IIPH Gandhinagar'), 'Uncommitted Screen.jsx:154 edit must remain intact');
+    // the welcome-screen line is the host-editable event.welcome_line (ADR-008), no longer a hard-coded "IIPH Gandhinagar"
+    assert.ok(screenJsx.includes('ev.welcome_line'), 'Screen.jsx must show the host-editable welcome line');
   });
 });

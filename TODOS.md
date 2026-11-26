@@ -1,6 +1,83 @@
 # TODOS
 
-Tracked technical debt, test drift on `2nd-round`, and deferred design items verified against the codebase.
+Open work, technical debt, test drift and deferred design items, verified against the codebase on `next` (2026-11-26). Finished items are at the bottom under Completed.
+
+---
+
+## Go-live and handover (open)
+
+### Merge `next` into `master` before 1 Dec 2026
+
+**What:** Take the new version live for Round 2 on 14 Dec 2026.
+
+**Why:** Round 2 runs on the new version (host-editable branding, audience On/Off, desktop app) only if it is on `master` by 1 Dec. Merging deploys the site and upgrades the Round 1 database.
+
+**Context:** Checklist, in order:
+1. Switch `app/public/config.js` to the Round 1 project `xoxvpdpyxnlggovknqqs` (`next` still holds `amuumfbvjrjoptonmgja`).
+2. Run `npm test` and `node --test tests/docs.test.mjs`; merge `next` into `master`; wait for Netlify and the schema workflow.
+3. On the live host page, **Start new event** (archives the old session).
+4. Enter the Round 2 teams and judges, set the Round / stage and the branding, and set audience voting **Off**.
+5. Print the jury cards.
+6. Rehearse the whole show once on the live site, then once more with the desktop app and the laptop backup.
+7. Delete `next`.
+
+**Effort:** M
+**Priority:** P1
+
+### Retire the old Round 2 Supabase project and Netlify site after 14 Dec 2026
+
+**What:** Delete (or pause) the `phic2026-round2` Supabase project (`amuumfbvjrjoptonmgja`) and the manual `pitch-poll-round2-site` Netlify site once Round 2 is done and its archives are saved.
+
+**Why:** After go-live there is one database and one site for every round. The old pair is a second place to keep secure and to confuse the student team.
+
+**Context:** The exact source of the old site stays in the git tag `round-2-site`. Download the Round 2 archives (Excel record) before deleting anything.
+
+**Effort:** S
+**Priority:** P2
+
+### Fill `desktop/dev-dropbox.json` after the developer creates the drop box
+
+**What:** Create the developer drop box with `desktop/devbox.sql` in a Supabase project, then put its URL and insert-only key into `desktop/dev-dropbox.json` (still empty) and rebuild the installer.
+
+**Why:** Until the file is filled, the app cannot send developer reports or archive copies. See [ADR-011](docs/decisions/ADR-011-developer-reports-to-insert-only-drop-box.md).
+
+**Context:** The key must be able to add rows only. Check that the app's screens still disclose the reports and that the off switch works after the rebuild.
+
+**Effort:** S
+**Priority:** P2
+
+### Sign the Windows installer
+
+**What:** Buy or arrange a code-signing certificate and sign `Pitch Poll Setup 1.0.0.exe` and `PitchPoll-portable-1.0.0.exe`.
+
+**Why:** Both files are unsigned, so Windows SmartScreen shows a warning and users must click **More info, then Run anyway**. That scares students and judges.
+
+**Context:** electron-builder supports signing in the `win` block of `desktop/package.json`. Until then, [docs/desktop-app.md](docs/desktop-app.md) and [docs/howto-run-a-new-event.md](docs/howto-run-a-new-event.md) tell people what to click.
+
+**Effort:** M
+**Priority:** P3
+
+### Automatic app updates
+
+**What:** Decide how the desktop app gets new versions, then build it. Decision A: no updates, a person installs each new installer by hand (today). Decision B: the app checks a release page and offers the update.
+
+**Why:** Fixes should reach the event laptop without the developer visiting it. Decide A first (write down who installs, and when), then B.
+
+**Context:** B needs signing (see above) to avoid more SmartScreen warnings, and a place to host releases.
+
+**Effort:** L
+**Priority:** P3
+
+### Move Supabase and Netlify to the college's accounts
+
+**What:** Move the Supabase project and the Netlify site from the developer's accounts to accounts made with the college's official email. GitHub stays with the developer, who stays a member for support.
+
+**Why:** The student team must own the live system after the developer leaves. Owners must be able to reset passwords and pay for plans.
+
+**Context:** After the transfer, update the `SUPABASE_DB_URL` secret used by `.github/workflows/supabase-schema.yml`, the Netlify build hook or repository link, and the keys in `app/public/config.js` if the project URL changes. Run the desktop app's Health check afterwards.
+
+**Effort:** M
+**Priority:** P2
 
 ---
 
@@ -16,28 +93,6 @@ Tracked technical debt, test drift on `2nd-round`, and deferred design items ver
 
 **Effort:** S
 **Priority:** P1
-
-### Fix inaccurate CC0/public-domain audio license claim in `Host.jsx`
-
-**What:** Update the UI copy at `app/src/pages/Host.jsx:435` (and the inline comment at `app/src/lib/sounds.js:205`) to accurately reflect CC BY 4.0 and organiser-owned recordings.
-
-**Why:** `Host.jsx:435` tells operators `"Every recorded sound is CC0 or public domain"`, which directly contradicts `app/public/sounds/CREDITS.md:8-10` and `NOTICE.md:30-32`: `running-fanfare.ogg` is **CC BY 4.0** (Kevin MacLeod, requiring attribution) and `drama-loop.ogg` is proprietary organiser-created audio (Dr Ankit Raj); only `applause.wav` is CC0.
-
-**Context:** Align `Host.jsx:435` with `showSound.js:13` / `CREDITS.md:3` (e.g., `"Recorded sounds are CC0, CC BY 4.0 (credited in CREDITS.md / NOTICE.md), or organiser-owned; generated sounds are original."`).
-
-**Effort:** S
-**Priority:** P1
-
-### Clean up hardcoded `ACIES 2026` remnants across UI and comments
-
-**What:** Replace remaining hardcoded `ACIES 2026` strings in `app/src/ui.jsx:45`, `app/src/pages/Audience.jsx:54`, `app/src/pages/Jury.jsx:38-39`, `app/src/styles.css:2`, and `app/src/pages/ShaderBg.jsx:1`.
-
-**Why:** Round 2 branding removed the ACIES lockup from the credit rail (`9e8b6bf`) and `Screen.jsx:154` (uncommitted edit changing `ACIES 2026 · 9th Annual Conclave · IIPH Gandhinagar` to `IIPH Gandhinagar`), leaving fallback headers and footers inconsistent with Round 2 branding.
-
-**Context:** Check `Footer` (`ui.jsx:45`), `Masthead` fallbacks (`Audience.jsx:54`, `Jury.jsx:38-39`), and CSS/shader header comments (`styles.css:2`, `ShaderBg.jsx:1`). Leave `supabase/schema.sql:108` intact because its `where subtitle = 'ACIES 2026 ...'` clause is an intentional historical migration guard.
-
-**Effort:** S
-**Priority:** P3
 
 ### Clean up minor `Host.jsx` JSX defects (`g.name` dead branch and empty-row `colSpan`)
 
@@ -80,11 +135,11 @@ Tracked technical debt, test drift on `2nd-round`, and deferred design items ver
 
 ## Tests
 
-### Update integration and Playwright tests for `2nd-round` (`jury_weight = 100`) and `.xlsx` export
+### Update integration and Playwright tests for audience Off by default (`jury_weight = 100`) and `.xlsx` export
 
-**What:** Update `tests/mirror_test.mjs`, `tests/archive_test.py`, `tests/stress_event.py`, `tests/full_mock.py`, `tests/load.mjs`, `tests/e2e.py`, `tests/demo_show.py`, and `tests/sound_test.py` so they work against the `2nd-round` defaults and current UI.
+**What:** Update `tests/mirror_test.mjs`, `tests/archive_test.py`, `tests/stress_event.py`, `tests/full_mock.py`, `tests/load.mjs`, `tests/e2e.py`, `tests/demo_show.py`, and `tests/sound_test.py` so they work against the current defaults and UI. (`tests/e2e.py` already switches audience voting On first.)
 
-**Why:** On `2nd-round`, only `npm test` (`tests/db.test.mjs` + `tests/walk.test.mjs`) passes out of the box (30/30). All 8 integration, load, and Playwright scripts either fail on `cast_vote` (`'this round is scored by the jury only'` when `jury_weight === 100`) or assert removed Round 1 UI elements.
+**Why:** Only `npm test` (`tests/db.test.mjs` + `tests/walk.test.mjs`, 39 passing) and the desktop tests pass out of the box. The Python and integration scripts either fail on `cast_vote` (`'this round is scored by the jury only'` when `jury_weight === 100`) or assert removed Round 1 UI elements. Originally 8 integration, load, and Playwright scripts either fail on `cast_vote` (`'this round is scored by the jury only'` when `jury_weight === 100`) or assert removed Round 1 UI elements.
 
 **Context:** Verified drift per file:
 - `tests/mirror_test.mjs:42`: calls `cast_vote` on a fresh server without setting `jury_weight < 100` first.
@@ -165,6 +220,18 @@ Tracked items from [`docs/deferred-design-items.md`](docs/deferred-design-items.
 ---
 
 ## Completed
+
+### Fix inaccurate CC0/public-domain audio licence claim in `Host.jsx`
+
+**What:** The Sound card in `app/src/pages/Host.jsx` told operators that every recorded sound is CC0 or public domain. It now says recorded sounds are CC0, CC BY 4.0 (Kevin MacLeod) or organiser-owned, which matches `app/public/sounds/CREDITS.md` and `NOTICE.md`.
+
+**Completed:** 2026-11-26 on `next` (checked in `app/src/pages/Host.jsx`; `tests/docs.test.mjs` guards it).
+
+### Replace hardcoded `ACIES 2026` remnants in `ui.jsx`, `Audience.jsx` and `Jury.jsx`
+
+**What:** The footer, the phone header fallbacks and the jury header fallbacks no longer hard-code ACIES wording. They show the host-editable lines (`welcome_line`, `theme_line`, `footer_line`) read from the database.
+
+**Completed:** 2026-11-26 on `next` (`1214978`, `6aea436`). Two code comments still name ACIES (`app/src/styles.css:2`, `app/src/pages/ShaderBg.jsx:1`); they affect nothing on screen. `supabase/schema.sql` keeps its historical `where subtitle = 'ACIES 2026 ...'` migration guard on purpose.
 
 ### #11 (partial): Display team one-line pitch on Pitch screen
 

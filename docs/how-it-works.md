@@ -13,11 +13,23 @@ See [../ARCHITECTURE.md](../ARCHITECTURE.md) and [reference-api.md](reference-ap
 
 ## Scoring
 
-- Audience: each phone scores a team 0–10. Audience score = average × 10 (out of 100).
-- Jury: each judge's total ÷ maximum × 100, averaged over the judges who scored.
-- Final = jury × weight + audience × (100 − weight). The weight defaults to 100% jury (round 2: jury only, see
-  [round-2.md](round-2.md)) and is editable by the host. At 100 the audience page, QR, counts and columns are hidden
-  and `cast_vote` refuses audience votes; below 100 the audience works as before (round 1 used 75%).
+Only the database works out scores (`app.team_stats`). Every page shows that one figure; no page does its own sums.
+
+- **Audience:** each phone scores a team 0 to 10. Audience score = the average of those scores x 10, so it is out of 100.
+- **Jury:** for each judge, total marks divided by the maximum, as a percentage. The jury score is the average over the judges who scored that team.
+- **Final** = jury score x weight + audience score x (100 - weight), where the weight is a percentage. Example: weight 75, jury 80, audience 60 gives 80 x 0.75 + 60 x 0.25 = 75.
+- **Audience On or Off** is one setting: the jury weight. Off means a weight of **100** (all jury). On means any weight below 100; switching on from the host page starts at 75. A fresh database starts Off. When Off, the database itself refuses phone votes (`cast_vote` says "this round is scored by the jury only") and the pages hide the QR code and audience figures.
+- **Rule A (owner decision, 2026-11-26):** with audience On, a team that got no audience votes scores 0 for the audience part. Its final score is lower as a result, so open voting for every team, or turn the audience Off. This is tested in `tests/db.test.mjs`.
+
+See [ADR-009](decisions/ADR-009-one-database-for-every-round-audience-on-off-is-jury-weight-100.md) for why audience On/Off reuses the weight.
+
+## Branding and logos
+
+The round name, the welcome line, the theme line and the footer line are saved in the database, and so are the logos. The host edits them on the host page under **Event, branding and scoring** and **Logos**; a live preview beside the form shows the big-screen welcome page and a phone header and footer before anything is saved. An empty line is hidden everywhere.
+
+Logos appear left to right on the big screen, phones, jury and results pages, printed jury cards and the Excel record. Neighbouring logos with the same heading form one group under that heading (for example "Organised by"). A logo can be Normal or Large. Images must be PNG, JPG, SVG or WebP, up to about 1 MB each, at most 16.
+
+Phones do not download logos on every poll. Each change raises a revision number (`brand_rev`) that rides on the normal poll; a page fetches the logos (`get_branding`) only when that number changes. Because the branding lives in the database, the backup laptop copies it too and looks the same after a switch-over. See [ADR-008](decisions/ADR-008-host-editable-branding-stored-in-the-database.md).
 
 ## Rules the database enforces (not just the screens)
 
@@ -62,21 +74,31 @@ is why online mode is recommended for large crowds: Netlify has neither limit. S
 
 ## Look and motion
 
-The palette (navy `#03314f`, petrol `#0a5a85`, champagne gold `#c9965e`), Gloock/Alegreya typography, and navy-and-gold wave swoosh follow the ACIES 2026 brochure; on `2nd-round`, the credit rail shows the 4 partner logos (`IIPHG`, `PHG-TBI`, `SGHI`, `NSPHI`) with `Round 2` labels and keeps `alpha.svg` as favicon-only. Design decisions: [design.md](design.md).
+The palette (navy `#03314f`, petrol `#0a5a85`, champagne gold `#c9965e`), Gloock/Alegreya typography, and navy-and-gold wave swoosh follow the ACIES 2026 brochure; the credit rail shows the logos set on the host page (at first the 4 partner logos `IIPH`, `PHG-TBI`, `SGHI` and `NSPHI`, with the round name beside them), and `alpha.svg` stays favicon-only. Design decisions: [design.md](design.md).
 
 - **Projector:** live WebGL waves (ShaderGradient on react-three-fiber) that follow the show (`idle` → `voting` → `urgent`
-  last 10 s → `reveal` → `leaderboard`), GSAP scene changes, and a staged reveal: in mixed mode (`jury_weight < 100`), audience bar → each judge → pause → jury/audience/final score; in Round 2 jury-only mode (`jury_weight = 100`), the audience bar and breakdown boxes are omitted (`each judge → pause → final score + gold sparks`). If the
+  last 10 s → `reveal` → `leaderboard`), GSAP scene changes, and a staged reveal: in mixed mode (`jury_weight < 100`), audience bar → each judge → pause → jury/audience/final score; with the audience Off (`jury_weight = 100`), the audience bar and breakdown boxes are omitted (`each judge → pause → final score + gold sparks`). If the
   laptop can't keep 30 frames a second it switches to a static gradient by itself.
-- **Phones:** no WebGL, so they stay fast: in Round 2 (`jury_weight = 100`), phones show `"This round is scored by the jury only"`; when `jury_weight < 100`, phones show the 0–10 slider with GSAP/react-bits effects and a `"Lock kiya jaaye?"` confirmation before every vote.
+- **Phones:** no WebGL, so they stay fast: with the audience Off (`jury_weight = 100`), phones show `"This round is scored by the jury only"`; when `jury_weight < 100`, phones show the 0–10 slider with GSAP/react-bits effects and a `"Lock kiya jaaye?"` confirmation before every vote.
 - Anyone with "reduce motion" switched on in their phone settings gets a calm, static version.
 
 ## The backup laptop
 
-**Start Backup Laptop.bat** runs the laptop server with `--mirror`. Every 5 s it calls `admin_export` on the online site
+The desktop app starts the backup for you when you choose **Start online event** (see [desktop-app.md](desktop-app.md)). The older **Start Backup Laptop.bat** does the same thing. Either way the laptop server runs with `--mirror`. Every 5 s it calls `admin_export` on the online site
 (host password required) and replaces its own copy with the result (`app.import_state`): teams, judges with their
-card codes, every vote and score, the log, uploaded sounds and the password. Large sound files are fetched only
+card codes, every vote and score, the log, uploaded sounds, the logos and the password. Large sound and logo files are fetched only
 when they change.
 
 The first change that succeeds on the laptop (a host action, a vote, a jury score) ends the copying. It happens
 inside the database queue, so no copy can land after it, and nothing done on the laptop can be overwritten. The
 takeover is written to the host log. See [ADR-005](decisions/ADR-005-active-passive-laptop-mirror-with-atomic-takeover.md) and [ADR-007](decisions/ADR-007-configurable-jury-weight-and-round-2-jury-only-default.md).
+
+## The desktop app: backup and switch-over in plain words
+
+- **While the online site works,** the app shows "Backup: copied 3 s ago". The laptop holds a full copy that is never more than a few seconds old.
+- **If the online site stops answering,** the status turns red. Wait a moment; short outages heal by themselves.
+- **If it stays down,** press **Switch to this laptop**. The Host window and the Big Screen move to the laptop's copy and the event carries on. Phones and judges then need the laptop's address, which the big screen shows as a QR code. Their votes already counted online are in the copy.
+- **After the switch,** the laptop never copies the online site again. There is no way back; the next event starts new.
+- **If the laptop's server stops,** the app restarts it where it left off. Every vote is saved to disk within about a second.
+
+See [ADR-010](decisions/ADR-010-electron-desktop-app.md) for why the app exists, and [ADR-009](decisions/ADR-009-one-database-for-every-round-audience-on-off-is-jury-weight-100.md) for why one online database serves every round.

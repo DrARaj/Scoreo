@@ -125,3 +125,10 @@ npm run dist      # installer + portable exe in desktop/release
 
 `npm start`, `e2e` and `dist` first run `scripts/stage.mjs`, which builds the website and copies it, `local/server.mjs`
 and `supabase/schema.sql` into `desktop/bundle`. The old `.bat` launchers still work and are not needed with the app.
+
+## See also
+
+- [howto-run-a-new-event.md](howto-run-a-new-event.md): the student runbook for a new event, round or year
+- [event-day.md](event-day.md): setups, backup takeover and Zoom
+- [online-setup.md](online-setup.md): Supabase, Netlify and the schema
+- [round-2.md](round-2.md): the Round 2 plan and go-live checklist

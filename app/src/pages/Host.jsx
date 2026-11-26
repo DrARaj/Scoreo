@@ -588,7 +588,6 @@ function SoundSettings({ ev, act }) {
     };
     r.readAsDataURL(file);
   }
-  // NOTE: UI copy below says "CC0 or public domain", but app/public/sounds/CREDITS.md lists running-fanfare.ogg as CC BY 4.0 (Kevin MacLeod) and drama-loop.ogg as own work.
   return (
     <>
       <p className="muted small">Sound plays from the projector laptop only (phones stay silent). On the projector, the first click or key press

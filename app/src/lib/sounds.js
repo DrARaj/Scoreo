@@ -297,4 +297,9 @@ export async function playFile(url, { loop = false, db = 0, offset = 0, duration
   else if (!loop) dispose(buffers[url].duration - offset + 1, p);
   return { setIntensity() {}, stop };
 }
+/**
+ * Returns the length of an audio file in seconds, loading it first if needed.
+ * @param {string} url - Path or URL to the audio file.
+ * @returns {Promise<number>} Duration in seconds.
+ */
 export const fileDuration = async (url) => { buffers[url] ||= new Tone.ToneAudioBuffer(url); await Tone.loaded(); return buffers[url].duration; };

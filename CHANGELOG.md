@@ -6,6 +6,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [Unreleased] - `next` (2026-11-26)
+
+Reusable branding, audience On/Off, one database for every round, the desktop app and a documentation pass (`c18ac9c..83ef544` on `next`). Nothing here is live until `next` is merged into `master` (see [ADR-012](docs/decisions/ADR-012-two-branches-master-live-next-development.md)).
+
+### Added
+- **Host-editable branding:** `app.event` gained `round_label` (default `Round 2`), `welcome_line`, `theme_line`, `footer_line` and `brand_rev`. The host page sets the Round / stage, welcome, theme and footer lines; an empty line is hidden everywhere. New RPCs `get_branding`, `admin_set_branding` (`517cb9c`, `727a5f5`) and `get_version` (`b1dec1f`). Archive snapshots store `round_label` and `admin_list_archives` returns `round` (`517cb9c`). See [ADR-008](docs/decisions/ADR-008-host-editable-branding-stored-in-the-database.md).
+- **Logo table and Logos card:** new private table `app.logos` (seeded once with the 4 starting logos, guarded by `logos_seeded`) and RPCs `admin_save_logo`, `admin_delete_logo`, `admin_order_logos`. The host page has a Logos card: upload, move left or right, name, heading, Normal or Large, replace image, delete, with a preview. Limits: PNG, JPEG, SVG or WebP, about 1 MB, at most 16 logos. Pages fetch logos only when `brand_rev` changes (`517cb9c`, `1214978`, `727a5f5`, `b88489d`). Backups and archives carry the logos (`517cb9c`).
+- **Live preview:** beside the grouped "Event, branding and scoring" form, a 16:9 big-screen welcome page and a phone header and footer update while you type, before you save (`75554f4`).
+- **Audience On/Off:** a host switch for phone voting, stored as `jury_weight` (Off is `100`, On starts at `75`). Off hides the QR code and audience figures and the database refuses phone votes. A team with no audience votes scores 0 for the audience part (owner rule, 2026-11-26). Tests cover Off, On and switching (`727a5f5`, `75554f4`). See [ADR-009](docs/decisions/ADR-009-one-database-for-every-round-audience-on-off-is-jury-weight-100.md).
+- **Desktop app (Electron):** one Windows program for the host page, the big screen and the laptop backup, with an Online event (laptop backup every 5 s and "Switch to this laptop"), an Offline event (New session or Resume), a **Health check**, a **Setup and handover** guide, installer `Pitch Poll Setup 1.0.0.exe` and portable `PitchPoll-portable-1.0.0.exe`. See [docs/desktop-app.md](docs/desktop-app.md) and [ADR-010](docs/decisions/ADR-010-electron-desktop-app.md) (`b1dec1f`).
+- **Control from your phone and Sharing on Zoom:** a QR code opens the host page on the organiser's phone, and a help screen explains sharing the big screen on Zoom (`913cb3a`).
+- **Developer reports and archive copies:** the app can send usage reports and archive copies to an insert-only developer drop box (`desktop/devbox.sql`), disclosed on every screen with an off switch. See [ADR-011](docs/decisions/ADR-011-developer-reports-to-insert-only-drop-box.md) (`b1dec1f`).
+- **Laptop server `--home DIR` and `/status`:** `--home` keeps the writable working files (`local-data`, `cloudflared`) outside the read-only program folder; `GET /status` (this laptop only) feeds the app's status bar; the server stops cleanly on a "stop" message from the app (`b1dec1f`).
+- **Documentation pass:** ADR-008 to ADR-012, the student runbook [docs/howto-run-a-new-event.md](docs/howto-run-a-new-event.md), [docs/desktop-app.md](docs/desktop-app.md), updated reference docs, JSDoc comments and `tests/docs.test.mjs` (`a81fa4f`, `83ef544`).
+
+### Changed
+- **Headers are centred, and the footer line sits above the wave** on the big screen and the phone pages (`75554f4`).
+- **Welcome-screen QR is full size again** (`44vmin`) with a clear top margin, and the round-label rules were shortened so nothing overlaps on 16:9, 16:10 or 4:3 screens (`416c78f`).
+- **Welcome screen shows only the host's welcome line** (default `IIPH Gandhinagar`); the hard-coded ACIES wording is gone (`6aea436`).
+- **Host settings are grouped** into Event, Big screen and pages, Colours and Scoring, with one-line labels and hints (`75554f4`).
+- **One database for every round:** the Round 1 project and site become permanent, and rounds are separated by **Start new event** (plan, effective at go-live).
+- **Logo plate shrinks to fit narrow phones**, and `tests/e2e.py` switches audience voting On first (`b88489d`).
+- **Reference docs** now list 31 `public.*` RPCs, 9 `app.*` tables, and `npm test` at 39 passing tests (`b88489d`, `83ef544`).
+
+### Fixed
+- **Logo order works on the laptop server too:** `admin_order_logos` is sent as JSON (`b88489d`).
+- **`get_version` is read-only on the laptop server:** it is in the `READS` set with `get_branding`, so it no longer counts as a change or triggers a mirror takeover (found and fixed during the documentation pass, 2026-11-26).
+- **Audio licence wording on the host page** now says recorded sounds are CC0, CC BY 4.0 or organiser-owned (`a81fa4f`).
+- **Leftover ACIES lines** in the page header, footer and welcome screen are replaced by the host-editable lines (`1214978`, `6aea436`).
+
+---
+
 ## [Unreleased] - `2nd-round` (2026-11-25)
 
 Round 2 configuration and jury-only scoring mode (`9e8b6bf`, `baa36b3`).

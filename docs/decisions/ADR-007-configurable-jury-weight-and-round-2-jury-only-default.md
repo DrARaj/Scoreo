@@ -1,7 +1,7 @@
 # ADR-007: Configurable Jury Weight and Round 2 Jury-Only Default
 
 ## Status
-Accepted
+Superseded by ADR-009 (the Round 2-specific parts: the separate Supabase project and the jury-only default as a per-round setup)
 
 ## Date
 2026-11-25 (`9e8b6bf`, `baa36b3`; evolved from initial `70` in `8e98643` -> `75` in `5d12975` on 2026-10-16 -> `100` in `9e8b6bf`)

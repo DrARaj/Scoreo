@@ -146,13 +146,13 @@ export function useNow(ms = 250) {
   return now();
 }
 
+const NAVY = '#03314f', GOLD = '#a8742f';
 /**
  * Branded QR ("Leaf" style): soft square modules in navy, leaf-shaped finder eyes with gold centres,
  * 2-module quiet zone. Level H (30% recovery). Returns an SVG string sized to its container.
  * @param {string} text - The URL or text to encode.
  * @returns {string} Inline SVG markup.
  */
-const NAVY = '#03314f', GOLD = '#a8742f';
 export function qrSvg(text) {
   const qr = qrcode(0, 'H'); qr.addData(text); qr.make();
   const n = qr.getModuleCount(), q = 2, S = n + 2 * q;
@@ -168,9 +168,20 @@ export function qrSvg(text) {
 }
 // The code in a navy frame with a label underneath (projector: "Scan to vote"; jury cards: the judge's name, escaped
 // by the caller). Sized in em, so the container's font-size sets the label size; inline styles so it prints anywhere.
+/**
+ * Wraps a QR code in the navy frame with a label underneath.
+ * @param {string} svg - Inline SVG markup from {@link qrSvg}.
+ * @param {string} label - HTML placed under the code. Not escaped here: the caller must escape any user text (for example a judge's name).
+ * @returns {string} HTML string with inline styles, so it also prints correctly.
+ */
 export const qrFrame = (svg, label) =>
   `<div style="background:${NAVY};border-radius:1.2em;padding:.5em .5em 0;line-height:0"><div style="background:#fff;border-radius:.8em;padding:.4em">${svg}</div>` +
   `<div style="line-height:1.15;padding:.6em .4em .7em;color:#fff;font-weight:800;letter-spacing:.1em;text-transform:uppercase;text-align:center">${label}</div></div>`;
+/**
+ * Builds the absolute address of a page that sits next to the current one, such as `jury.html`.
+ * @param {string} [p=''] - Page name or relative path. Empty gives the folder address of the current page.
+ * @returns {string} Absolute URL.
+ */
 export const pageUrl = (p = '') => new URL('./' + p, location.href).href;
 
 /**
@@ -210,6 +221,13 @@ export function applyBrand(ev) {
 // ride on the per-second poll. A failed fetch is retried on the next poll; until then the last logos stay up.
 let brand = { rev: null, logos: [] }, loadingRev = null, brandReady = Promise.resolve();
 const brandListeners = new Set();
+/**
+ * Fetches the logos with `get_branding` when the event's `brand_rev` is new, and tells every {@link useLogos} hook.
+ * Does nothing when `rev` is missing, already loaded or already being fetched, so the per-second poll never
+ * downloads logo files. A failed fetch is ignored; the next poll tries again and the last logos stay on screen.
+ * @param {number | null | undefined} rev - `brand_rev` from `get_state`, `get_results` or `jury_get`.
+ * @returns {Promise<void>} Resolves when the fetch in progress has finished.
+ */
 export function loadBranding(rev) {
   if (rev == null || rev === brand.rev || rev === loadingRev) return brandReady;
   loadingRev = rev;
@@ -220,16 +238,33 @@ export function loadBranding(rev) {
   return brandReady;
 }
 // For one-off uses (Excel record, printed jury cards): the logos as they are now, fetched if not loaded yet.
+/**
+ * Returns the logos as they are now, fetching them first if no page has loaded them yet.
+ * Used for one-off outputs (Excel record, printed jury cards).
+ * @returns {Promise<Array<{ id: number, name: string, group_label: string, size: 'normal' | 'large', aspect: number, src: string }>>}
+ *   Logos in display order. `src` is a site path (built-in logo) or a `data:` URL (uploaded logo). Empty if the fetch failed.
+ */
 export async function currentLogos() {
   if (brand.rev == null) await rpc('get_branding').then((b) => { brand = b; }).catch(() => {});
   return brand.logos;
 }
+/**
+ * React hook that returns the current logo list and re-renders when `loadBranding` brings a new one.
+ * @returns {Array<{ id: number, name: string, group_label: string, size: 'normal' | 'large', aspect: number, src: string }>}
+ *   Logos in display order (empty until the first fetch finishes).
+ */
 export function useLogos() {
   const [b, setB] = useState(brand);
   useEffect(() => { brandListeners.add(setB); setB(brand); return () => brandListeners.delete(setB); }, []);
   return b.logos;
 }
 // Neighbouring logos with the same heading form one group; '' = a group with no heading.
+/**
+ * Splits the logo list into groups: neighbouring logos with the same `group_label` share one group.
+ * An empty label means a group with no heading.
+ * @param {Array<{ group_label: string }>} logos - Logos in display order.
+ * @returns {Array<{ label: string, logos: object[] }>} Groups in the same order.
+ */
 export function groupLogos(logos) {
   const groups = [];
   for (const l of logos) {
@@ -239,4 +274,10 @@ export function groupLogos(logos) {
   return groups;
 }
 // Similar visual weight whatever the shape (height ∝ 1/√aspect); Large gets about twice the area.
+/**
+ * Relative height for a logo, so logos of different shapes look equally big.
+ * Height is proportional to 1 / sqrt(aspect); a Large logo gets 1.45 times that (about twice the area).
+ * @param {{ size: 'normal' | 'large', aspect: number | string }} l - Logo with its width / height ratio.
+ * @returns {number} Weight to multiply by a base height.
+ */
 export const logoWeight = (l) => (l.size === 'large' ? 1.45 : 1) / Math.sqrt(+l.aspect || 1);

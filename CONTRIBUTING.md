@@ -8,6 +8,7 @@ Thank you for helping improve Pitch Poll. This guide gets you from a fresh clone
 
 - **Node.js `>=20.19` or `>=22.12`** (required by Vite `8.3.4`; Netlify builds pin `NODE_VERSION = "22"` in [`netlify.toml`](netlify.toml)).
 - **npm** (bundled with Node.js).
+- **Optional (desktop app):** run `npm install` inside `desktop/` to get Electron and electron-builder. See [docs/desktop-app.md](docs/desktop-app.md).
 - **Optional (browser/integration suites):** Python 3 with Playwright (`pip install playwright && playwright install`) to run `tests/*.py`.
 - **Windows caveats:**
   - The one-click launchers (`Start Pitch Poll.bat`, `Resume Last Session.bat`, `Start Backup Laptop.bat`, `Open Projector Screen.bat`) target Windows Command Prompt and PowerShell.
@@ -28,7 +29,7 @@ npm run build
 ```
 
 Expected results:
-- `npm test` runs `node --test tests/db.test.mjs tests/walk.test.mjs` against in-memory `@electric-sql/pglite` (`0.5.8`) and passes **30/30** tests.
+- `npm test` runs `node --test tests/db.test.mjs tests/walk.test.mjs` (voting rules, branding, scoring, security, decoy walk) against in-memory `@electric-sql/pglite` (`0.5.8`) and passes **39/39** tests.
 - `npm run build` compiles all 6 HTML entrypoints (`index`, `jury`, `screen`, `host`, `results`, `soundlab`) into `dist/` with exit code `0`.
 
 ---
@@ -61,31 +62,46 @@ To test the production `dist/` bundle exactly as shipped to an event laptop, bui
 
 ## 4. Branching and Deployment Model
 
-Pitch Poll maintains two active deployment branches. Keep their configurations separate:
+Pitch Poll has **two branches only**. Merging into one of them can change the live site, so read this section before you merge.
 
-| Branch | Purpose | Default `jury_weight` | Supabase Project (`app/public/config.js`) | Deploy Path |
-|---|---|---|---|---|
-| `master` | Round 1 (mixed jury + audience) | `75` | `xoxvpdpyxnlggovknqqs.supabase.co` | Auto-deploys to Netlify (`phic2026-vote.netlify.app`) + `.github/workflows/supabase-schema.yml` (`SUPABASE_DB_URL` Session pooler secret) |
-| `2nd-round` | Round 2 (jury-only scoring) | `100` | `amuumfbvjrjoptonmgja.supabase.co` (`phic2026-round2`) | Manual `npm run build` drag-and-drop to Netlify (`pitch-poll-round2-site`) + manual SQL Editor paste of `supabase/schema.sql` |
+| Branch | Purpose | Supabase project (`app/public/config.js`) | What happens on push or merge |
+|---|---|---|---|
+| `master` | The live site | `xoxvpdpyxnlggovknqqs.supabase.co` (Round 1 project, the permanent home) | Merging deploys `phic2026-vote.netlify.app` on Netlify **and** re-runs `supabase/schema.sql` on the Round 1 database through `.github/workflows/supabase-schema.yml` (`SUPABASE_DB_URL` Session pooler secret) |
+| `next` | All new work (branding, desktop app, docs) | still the Round 2 project (`amuumfbvjrjoptonmgja.supabase.co`) until go-live | Deploys nothing |
 
-**Important warnings:**
-- **Do not mix `reusable-branding`:** A separate unmerged local branch (`reusable-branding`) experiments with DB-stored branding logos and is not part of `master` or `2nd-round`.
-- **Never push to `master` during a live event:** Pushes to `master` trigger both Netlify rebuilds and `.github/workflows/supabase-schema.yml`.
-- **Committed `app/public/config.js`:** The `SUPABASE_URL` and `SUPABASE_KEY` (`sb_publishable_*` anon key) committed in `app/public/config.js` are intentionally public; never replace them with a Supabase service-role key or paste real passwords into `.env` or docs (see [`.env.example`](.env.example)).
+See [ADR-012](docs/decisions/ADR-012-two-branches-master-live-next-development.md) for why, and [ADR-009](docs/decisions/ADR-009-one-database-for-every-round-audience-on-off-is-jury-weight-100.md) for the single database.
+
+**Day-to-day rules:**
+- Work on `next` (or a short branch off it) and merge back into `next`. Do not push to `master` for new work.
+- **Never merge into `master` during a live event.** A merge triggers a Netlify rebuild and the schema workflow.
+- Only the owner decides when to merge `next` into `master`.
+
+**Go-live merge rule (planned before 1 Dec 2026, for Round 2 on 14 Dec 2026):**
+1. Before the merge, set `app/public/config.js` on `next` to the Round 1 project, `xoxvpdpyxnlggovknqqs`. If it still holds `amuumfbvjrjoptonmgja`, the live site would talk to the old Round 2 database.
+2. Run `npm test` and `node --test tests/docs.test.mjs`.
+3. Merge `next` into `master`. Netlify rebuilds and the workflow upgrades the Round 1 database in place. The upgrade is idempotent: it keeps data, the host password hash and the host's settings.
+4. Open the live host page, run **Start new event**, and rehearse (the checklist is in [TODOS.md](TODOS.md) and [docs/howto-run-a-new-event.md](docs/howto-run-a-new-event.md)).
+5. Delete `next`. The old Round 2 setup (separate project, manual drag-and-drop site) is then retired; its exact source stays in the git tag `round-2-site`.
+
+**Committed `app/public/config.js`:** The `SUPABASE_URL` and `SUPABASE_KEY` (`sb_publishable_*` anon key) in `app/public/config.js` are intentionally public. Never replace them with a Supabase service-role key or paste real passwords into `.env` or docs (see [`.env.example`](.env.example)).
 
 ---
 
-## 5. Testing Tiers and Known `2nd-round` Caveats
+## 5. Testing Tiers and Known Caveats
 
-| Command / File | Scope | Current Status on `2nd-round` | Notes |
+| Command / File | Scope | Status | Notes |
 |---|---|---|---|
-| `npm test` (`tests/db.test.mjs`, `tests/walk.test.mjs`) | Schema security, RPC rules, decoy walk | **Passing (30/30)** | `db.test.mjs` explicitly lowers `jury_weight` to `75` for audience tests and verifies `100` separately. |
-| `node tests/mirror_test.mjs` | `--mirror` active-passive sync & takeover | **Requires `jury_weight < 100`** | Calls `cast_vote` at line 42 without lowering `jury_weight` from `100` first. |
-| `node tests/load.mjs <url> <key> <pass> [phones] [secs]` | High-concurrency voting load generator | **Requires `jury_weight < 100`** | Lower `jury_weight < 100` in Host settings before running on `2nd-round`. |
-| `tests/e2e.py`, `tests/full_mock.py`, `tests/demo_show.py`, `tests/sound_test.py` | End-to-end Playwright browser suites | **Outdated for `jury_weight = 100`** | Assert `.s-qr` visibility or call `cast_vote`, which Round 2 disables by default; `sound_test.py` also requires Windows Edge (`channel='msedge'`). |
-| `tests/archive_test.py`, `tests/stress_event.py` | Crash-recovery and 500-phone stress tests | **Outdated assertions** | `archive_test.py` still looks for 4 CSV buttons instead of `Excel record` (`.xlsx`) and fails `cast_vote`; `stress_event.py` asserts `jury_weight == 75` and removed split-plate logos (`alpha.svg`). |
+| `npm test` (`tests/db.test.mjs`, `tests/walk.test.mjs`) | Schema security, RPC rules, branding and logo limits, audience On/Off and scoring, decoy walk | **Passing (39/39)** | `db.test.mjs` switches audience voting On (`jury_weight` below 100) for audience tests and checks `100` separately. |
+| `node --test tests/docs.test.mjs` | Documents against the code: links, counts, names, stale claims | **Passing (105 checks)** | Every package script named in README, CONTRIBUTING or CLAUDE must exist in `package.json` or `desktop/package.json`. It also starts a local server and runs `npm test` and `npm run build`. |
+| `cd desktop && npm test` | Desktop app: library code, server, developer drop box | **Passing (16)** | Run `npm install` in `desktop/` first. |
+| `npm run e2e` (in `desktop/`) | Desktop app end to end: Offline event, and Online event with laptop switch-over | Needs Electron installed in `desktop/node_modules` | Opens real windows; leave the mouse alone while it runs. |
+| `node tests/mirror_test.mjs` | `--mirror` active-passive sync and takeover | Needs audience voting On | Calls `cast_vote`, which the database refuses while `jury_weight = 100`. |
+| `node tests/load.mjs <url> <key> <pass> [phones] [secs]` | High-concurrency voting load generator | Needs audience voting On | Switch audience voting On in the host page before running. |
+| `tests/e2e.py` | Full show with Playwright | Switches audience voting On first | Plays a whole show: teams, voting, reveal, winners. |
+| `tests/full_mock.py`, `tests/demo_show.py`, `tests/sound_test.py` | Playwright browser suites | Outdated in places | Assume audience voting On; `sound_test.py` also needs Windows Edge (`channel='msedge'`). |
+| `tests/archive_test.py`, `tests/stress_event.py` | Crash-recovery and 500-phone stress tests | Outdated assertions | `archive_test.py` still looks for 4 CSV buttons instead of `Excel record` (`.xlsx`); `stress_event.py` asserts `jury_weight == 75` and old split-plate logos. |
 
-See [`TODOS.md`](TODOS.md) for the full list of test updates needed on `2nd-round`.
+See [`TODOS.md`](TODOS.md) for the list of test updates still needed.
 
 ---
 

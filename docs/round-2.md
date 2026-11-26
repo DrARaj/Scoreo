@@ -1,18 +1,49 @@
-# Round 2: jury-only scoring
+# Round 2: 14 December 2026, jury only
 
-## Where round 2 lives
+Round 2 of the Public Health Innovation Challenge is scored by the jury only: audience voting Off, jury weight 100%.
+It runs on the new version of Pitch Poll, in the permanent database, if the `next` branch is merged into `master` by
+1 December. This page is the plan and the go-live checklist. For the general routine that every later event follows, see
+[How to run a new event, round or year](howto-run-a-new-event.md).
 
-- **Supabase project:** `phic2026-round2` (`https://amuumfbvjrjoptonmgja.supabase.co`), separate from Round 1's database (`xoxvpdpyxnlggovknqqs.supabase.co`).
-- **Round 1 (`master`):** stays on branch `master` with its own database and auto-deploys to `https://phic2026-vote.netlify.app`.
-- **Round 2 website (`2nd-round`):** deployed to the **separate Round 2 Netlify site**. `pitch-poll-round2-site` is an operator staging folder outside git: run `npm run build` on `2nd-round` (which bundles `app/public/config.js` pointing to `phic2026-round2`), copy `dist/` into your `pitch-poll-round2-site` folder (or drag `dist/` directly), and upload it on that site's **Deploys** page.
-- **Schema updates:** the GitHub schema Action (`.github/workflows/supabase-schema.yml`) runs only for `master`. Paste `supabase/schema.sql` into `phic2026-round2`'s Supabase **SQL Editor** manually.
+## Where Round 2 lives now
 
-Round 2 of the Public Health Innovation Challenge is scored by the jury only: jury weight 100%, no audience voting.
-If `phic2026-round2` was cloned from Round 1, the same five judges and their card tokens are already present; if starting from a fresh database, add the five judges once in **Host → Jury** (once added, judges and their cards survive **Start new event**).
+There is one database and one website for every round. Rounds are kept apart by **Start new event**, which archives the old session.
 
-When `jury_weight` is `100`, the app hides everything audience-related: no QR on the big screen, no audience counts or
-decoy bar, no audience rows or columns in the reveal, leaderboard, results page, and Excel record (3 sheets instead of 4), and the phone voting
-page shows `"This round is scored by the jury only"`. The database (`public.cast_vote`) also refuses audience votes. Setting **Jury weight in final score (%)** below `100` brings audience voting back.
+- **Database:** the Round 1 Supabase project (`https://xoxvpdpyxnlggovknqqs.supabase.co`). It is permanent.
+- **Website:** `https://phic2026-vote.netlify.app`. It is permanent.
+- **Code:** two branches only. `master` is the live site; `next` holds the new work (branding, logos, audience On/Off, the desktop app). Pushing `next` deploys nothing.
+
+### Round 1 vs Round 2 deploys
+
+| | `master` (auto-deploy) | Old Round 2 site (manual deploy) |
+|---|---|---|
+| Website | Netlify builds `master` and publishes `phic2026-vote.netlify.app` by itself on every push | The separate Netlify site, updated by hand: build, then drag `dist/` (or the `pitch-poll-round2-site` folder) onto its **Deploys** page |
+| Database | The GitHub Action `.github/workflows/supabase-schema.yml` re-runs `supabase/schema.sql` on `xoxvpdpyxnlggovknqqs` when the file changes | The separate project `phic2026-round2` (`https://amuumfbvjrjoptonmgja.supabase.co`); `schema.sql` was pasted into its SQL Editor by hand |
+| Status | Permanent. Used for Round 2 and every later event | Retired after go-live |
+
+`pitch-poll-round2-site` was an operator staging folder outside git. Its exact source is kept in the git tag `round-2-site`
+(`git checkout round-2-site` shows it). Nobody needs to deploy to the old site again.
+
+## Go-live checklist (merge by 1 December)
+
+The developer does steps 1 and 2. A student can do the rest.
+
+1. **Merge `next` into `master`.** At the merge, `app/public/config.js` must point at the permanent project
+   (`https://xoxvpdpyxnlggovknqqs.supabase.co`). The `next` branch still carries the old Round 2 project
+   (`https://amuumfbvjrjoptonmgja.supabase.co`), so check this file before merging. Merging deploys the site and re-runs
+   `schema.sql`, so do it well before the event and never during one.
+2. **Check the schema Action** (GitHub → Actions → Supabase schema) finished green. The upgrade keeps all data and the host password. It adds the branding columns and the `app.logos` table (seeded once with the four logos), and moves an older database to jury weight 100 once.
+3. **Run the desktop Health check** (see [desktop-app.md](desktop-app.md)). The app and the online database must report the same version.
+4. **Start new event.** Host page → **New event and archives** → type `RESET` → **Start new event**. This archives the Round 1 session and clears votes and scores. Teams, judges, criteria and branding stay.
+5. **Round 2 teams.** Delete the old teams, then add the six teams below in that order.
+6. **Audience voting Off.** Host page → **Event, branding and scoring** → **Scoring** → **Audience voting** → **Off: jury only** → **Save event settings**. Set **Round / stage** to `Round 2` while you are there.
+7. **Print the jury cards.** **Jury** → **Print jury cards**. The five judges and their card links survive **Start new event**; print again only if a judge is new.
+8. **Rehearse** with the big screen and one judge's link. Then run **Start new event** again so no rehearsal data remains.
+
+When audience voting is Off, `jury_weight` is `100`. The app hides everything audience-related: no QR on the big screen, no audience
+figures, no audience columns in the reveal, leaderboard, results page and Excel record (3 sheets instead of 4), and phones
+see "This round is scored by the jury only". The database (`public.cast_vote`) also refuses audience votes. For a round with
+audience voting later, switch it On (it starts at 75, which you can change).
 
 ## Teams, in order
 
@@ -23,18 +54,11 @@ page shows `"This round is scored by the jury only"`. The database (`public.cast
 5. Accesstag
 6. Silver connect
 
-## Host checklist (before the event)
-
-1. Deploy this branch: paste `supabase/schema.sql` into `phic2026-round2`'s **SQL Editor** (sets `jury_weight = 100` once via `jury_only_r2`), run `npm run build`, and drag `dist/` onto the separate Round 2 Netlify site's **Deploys** page.
-2. Host page → **New event and archives** → type `RESET` → **Start new event** (archives any prior session and clears votes and scores).
-3. **Teams**: delete any old teams, then add the six teams above in that order.
-4. **Jury**: confirm the five judges are listed (add them if `phic2026-round2` is a fresh database); reprint cards only if needed (tokens are unchanged across **Start new event**).
-5. **Event, branding and scoring**: confirm **Jury weight in final score (%)** shows `100`.
-6. Open `/screen.html`: the welcome screen should show no QR; optionally open one team's voting to verify `"Jury scoring in progress"` and `"judges scored"` (if you do, click **Close voting now** and run **Start new event** with `RESET` afterward so no test state remains).
-
 ## SQL alternative (Supabase SQL editor)
 
-**Run only after "Start new event" (assumes `screen = 'idle'` and `winners_shown = false`); not run automatically.** It replaces all teams (`where true` satisfies `pg_safeupdate`), so it fails if any team still has scores. It does not write to the host log.
+Use this only if the host page is not available. **Run it only after "Start new event" (assumes `screen = 'idle'` and
+`winners_shown = false`).** It replaces all teams (`where true` satisfies `pg_safeupdate`), so it fails if any team still has
+scores. It does not write to the host log.
 
 ```sql
 update app.event set current_team = null, jury_weight = 100 where id = 1;
@@ -48,9 +72,17 @@ insert into app.teams (name, position) values
   ('Silver connect', 6);
 ```
 
+## If `next` is not merged by 1 December
+
+Round 2 can still run on the old setup: the `phic2026-round2` project and the separate Round 2 Netlify site, updated by a
+manual drag-and-drop of the built site. The site's source is the tag `round-2-site` (the `2nd-round` branch no longer exists).
+Ask the developer to do this; it is the fallback, not the plan.
+
 ## See also
 
-- [online-setup.md](online-setup.md) — Supabase & Netlify setup and `app/public/config.js`
-- [event-day.md](event-day.md) — Event-day checklist, backup takeover, and Zoom
-- [reference.md](reference.md) — Pages, launchers, sound moments, and tests
-- [ADR-007](decisions/ADR-007-configurable-jury-weight-and-round-2-jury-only-default.md) — Rationale for `jury_weight = 100` default and configurable weighting
+- [howto-run-a-new-event.md](howto-run-a-new-event.md): The runbook for any event, round or year
+- [online-setup.md](online-setup.md): Supabase and Netlify setup, schema, and handover
+- [event-day.md](event-day.md): Event-day checklist, backup takeover, and Zoom
+- [desktop-app.md](desktop-app.md): The desktop app and the handover to the college
+- [reference.md](reference.md): Pages, launchers, sound moments, and tests
+- [ADR-007](decisions/ADR-007-configurable-jury-weight-and-round-2-jury-only-default.md): Why `jury_weight = 100` is the default and the weight is configurable
