@@ -64,7 +64,23 @@ function showEvent(ev, server) {
   box.className = 'status ' + kind;
   box.textContent = parts.join('  ·  ');
 }
-window.pp.on('status', (v) => { if (st) { st.event = v.event; showEvent(v.event, v.server); } });
+window.pp.on('status', (v) => { if (st) { st.event = v.event; showEvent(v.event, v.server); updatePhone(v.event, v.server); } });
+
+// "Control from your phone": asked again only when the address could have changed
+let phoneKey = null;
+async function updatePhone(ev, server) {
+  const key = JSON.stringify([ev && ev.kind, ev && ev.onLaptop, server && server.publicUrl, server && server.lanIp, !!(server && server.starting)]);
+  if (key === phoneKey) return;
+  phoneKey = key;
+  const link = ev ? await window.pp.call('phone-link') : null;
+  $('#phone').hidden = !link;
+  if (!link) return;
+  $('#phone-qr').innerHTML = link.svg; // drawn by the app (qrcode-generator), not page content
+  $('#phone-url').textContent = link.url;
+  $('#phone-note').textContent = link.where === 'online' ? 'The online website: works from any network.'
+    : link.where === 'internet' ? "This laptop's internet address: works from any network. It changes if the laptop restarts."
+      : "This laptop's wifi address: your phone must be on the same wifi. An internet address appears here when there is one.";
+}
 window.pp.on('log', (lines) => { const p = $('#log'); p.textContent = lines.join('\n'); p.scrollTop = p.scrollHeight; });
 window.pp.on('notice', (t) => note(t, 'bad'));
 window.pp.on('ask-password', async (t) => { const p = await askPassword(t); if (p) startOnline(p); });

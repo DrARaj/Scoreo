@@ -3,13 +3,19 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { homeDir, schemaVersion, compareVersions, pickProjector, trimUrl, isWebUrl } = require('../lib/util.cjs');
+const { homeDir, schemaVersion, compareVersions, pickProjector, trimUrl, isWebUrl, phoneHostLink } = require('../lib/util.cjs');
 const S = require('../lib/settings.cjs');
 const outbox = require('../lib/outbox.cjs');
 const devbox = require('../lib/devbox.cjs');
 const { runHealth } = require('../lib/health.cjs');
 const { laptopArchives, onlineArchives } = require('../lib/archives.cjs');
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'pp-desk-'));
+
+test('the app\'s own scripts have no syntax errors (a broken start screen shows nothing at all)', () => {
+  const { execFileSync } = require('node:child_process');
+  for (const f of ['main.cjs', 'preload.cjs', 'ui/start.js', ...fs.readdirSync(path.join(__dirname, '..', 'lib')).map((x) => 'lib/' + x)])
+    execFileSync(process.execPath, ['--check', path.join(__dirname, '..', f)]);
+});
 
 test('home folder: next to the portable exe, else local app data', () => {
   assert.equal(homeDir({ PORTABLE_EXECUTABLE_DIR: 'E:\\stick', LOCALAPPDATA: 'C:\\L' }), path.join('E:\\stick', 'Pitch Poll data'));
@@ -32,6 +38,17 @@ test('projector display: the chosen one, else a non-main display, else the main 
   assert.equal(pickProjector(ds, 1, 3).id, 3);
   assert.equal(pickProjector(ds, 1, 99).id, 2);
   assert.equal(pickProjector([{ id: 1 }], 1, null).id, 1);
+});
+
+test('host link for the phone: the website online; the internet address, else the wifi address, on the laptop', () => {
+  const site = 'https://s.netlify.app';
+  assert.equal(phoneHostLink(null, site, null), null);
+  assert.deepEqual(phoneHostLink({ kind: 'online', onLaptop: false }, site, null), { url: site + '/host.html', where: 'online' });
+  const srv = { lanIp: '192.168.1.5', port: 8787 };
+  assert.deepEqual(phoneHostLink({ kind: 'online', onLaptop: true }, site, { ...srv, publicUrl: 'https://x.trycloudflare.com' }),
+    { url: 'https://x.trycloudflare.com/host.html', where: 'internet' }, 'after switching to the laptop');
+  assert.deepEqual(phoneHostLink({ kind: 'offline', onLaptop: true }, '', srv), { url: 'http://192.168.1.5:8787/host.html', where: 'wifi' });
+  assert.equal(phoneHostLink({ kind: 'offline', onLaptop: true }, '', { starting: true }), null, 'not while starting');
 });
 
 test('urls are trimmed and checked', () => {

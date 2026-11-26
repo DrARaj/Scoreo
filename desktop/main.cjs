@@ -4,7 +4,8 @@
 // Screen windows, keeps the laptop backup of an online event running, and checks that everything is ready.
 const { app, BrowserWindow, ipcMain, screen, shell, safeStorage, utilityProcess, dialog } = require('electron');
 const path = require('node:path'), fs = require('node:fs'), net = require('node:net'), os = require('node:os');
-const { homeDir, schemaVersion, compareVersions, pickProjector, trimUrl, isWebUrl } = require('./lib/util.cjs');
+const { homeDir, schemaVersion, compareVersions, pickProjector, trimUrl, isWebUrl, phoneHostLink } = require('./lib/util.cjs');
+const qrcode = require('qrcode-generator');
 const S = require('./lib/settings.cjs');
 const { rpc, checkPassword, onlineSchemaVersion } = require('./lib/online.cjs');
 const { runHealth } = require('./lib/health.cjs');
@@ -13,6 +14,9 @@ const devbox = require('./lib/devbox.cjs');
 const { laptopArchives, onlineArchives } = require('./lib/archives.cjs');
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required'); // projector sounds start without a click
+// Electron's own browser data lives in this copy's folder too (the portable leaves nothing in AppData), so one copy
+// runs per folder; a second click on the same copy just brings its window forward
+app.setPath('userData', path.join(homeDir(process.env), 'browser'));
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 
 const BUNDLE = path.join(__dirname, 'bundle');                      // filled by scripts/stage.mjs
@@ -289,6 +293,12 @@ const handlers = {
     const want = { site: 'Website is live', db: 'Database is reachable', version: 'App and online database are the same version',
       password: 'Host password changed from change-me', backup: 'Laptop backup can connect' }[what];
     return all.find((r) => r.name === want) || all[0];
+  },
+  'phone-link': () => { // "Control from your phone": the host page's address and its QR code
+    const link = phoneHostLink(event, settings.siteUrl, status);
+    if (!link) return null;
+    const qr = qrcode(0, 'M'); qr.addData(link.url); qr.make();
+    return { ...link, svg: qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }) };
   },
   'open-archive-folder': () => { fs.mkdirSync(ARCHIVE_DIR, { recursive: true }); return shell.openPath(ARCHIVE_DIR); },
   'open-link': (u) => { if (/^https:\/\//.test(String(u))) shell.openExternal(String(u)); return true; },

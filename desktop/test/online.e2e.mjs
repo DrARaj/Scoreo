@@ -71,6 +71,8 @@ try {
   const host = await find(':' + ONLINE + '/host.html'), screen = await find(':' + ONLINE + '/screen.html');
   assert.ok(host && screen, 'host and big screen show the online site');
   await start.locator('#status', { hasText: 'Backup: copied' }).waitFor({ timeout: 30000 });
+  await start.waitForSelector('#phone:not([hidden]) #phone-qr svg', { timeout: 15000 });
+  assert.equal(await start.textContent('#phone-url'), onlineUrl + '/host.html', 'phone link: the online host page');
   await start.screenshot({ path: join(shots, '6-online-running.png') });
 
   // the online site goes down

@@ -32,4 +32,16 @@ function pickProjector(displays, primaryId, preferredId) {
 const trimUrl = (u) => String(u || '').trim().replace(/\/+$/, '');
 const isWebUrl = (u) => /^https?:\/\/[^\s/]+/.test(String(u || ''));
 
-module.exports = { homeDir, schemaVersion, compareVersions, pickProjector, trimUrl, isWebUrl };
+// The host page's address for the host's phone ("Control from your phone"):
+// online event → the website; on this laptop → its internet address when there is one (the laptop server sends any
+// other device asking for the host page there, so the password never crosses the wifi unencrypted), else the wifi address.
+function phoneHostLink(event, siteUrl, server) {
+  if (!event) return null;
+  if (event.kind === 'online' && !event.onLaptop) return siteUrl ? { url: siteUrl + '/host.html', where: 'online' } : null;
+  if (!server || server.starting) return null;
+  if (server.publicUrl) return { url: server.publicUrl + '/host.html', where: 'internet' };
+  if (server.lanIp) return { url: 'http://' + server.lanIp + ':' + server.port + '/host.html', where: 'wifi' };
+  return null;
+}
+
+module.exports = { homeDir, schemaVersion, compareVersions, pickProjector, trimUrl, isWebUrl, phoneHostLink };

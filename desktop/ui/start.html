@@ -45,7 +45,29 @@
         </div>
       </div>
       <div id="status" class="status"></div>
+      <div id="phone" class="phone" hidden>
+        <div id="phone-qr" class="qrbox" aria-hidden="true"></div>
+        <div>
+          <h3>Control from your phone</h3>
+          <p>Scan with your phone to open the host page there (log in with the host password). Handy when you share only
+            the Big Screen on Zoom or stand away from the laptop.</p>
+          <p><code id="phone-url"></code></p>
+          <p id="phone-note" class="muted small"></p>
+        </div>
+      </div>
     </div>
+    <details class="card" id="zoom-help">
+      <summary>Sharing on Zoom</summary>
+      <ol>
+        <li>In Zoom press <strong>Share Screen</strong> and choose the window <strong>Pitch Poll: Big Screen</strong>
+          (not "Screen" or "Desktop"). Viewers then see only the Big Screen; the Host window stays private.</li>
+        <li>Tick <strong>Share sound</strong> at the bottom of Zoom's share window, so viewers hear the countdown and reveal.</li>
+        <li>One screen only: press <strong>F</strong> on the Big Screen to make it a window, and keep it open beside the
+          Host window. Do not minimise it: Zoom cannot show a minimised window. Or run the host from your phone (above).</li>
+        <li>Post the voting link in the Zoom chat: scanning a QR code off a Zoom window is unreliable.</li>
+        <li>Best of all: join Zoom from a second device, and keep this laptop for the show.</li>
+      </ol>
+    </details>
     <details class="card"><summary>Server messages</summary><pre id="log"></pre></details>
   </section>
 

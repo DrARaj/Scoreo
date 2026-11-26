@@ -37,6 +37,16 @@ plays without a click. Press **F** on the big screen to leave or enter full scre
 If the background server ever stops, the app restarts it where it left off (Resume); no vote is lost (every vote is
 saved within about a second). Once the laptop has taken over an online event it never copies the online site again.
 
+**Control from your phone**: while an event runs, the start screen shows a QR code for the host page: the online
+website during an online event, the laptop's internet address (or its wifi address) on the laptop. Scan it and log in
+with the host password to run the show from your phone.
+
+**Sharing on Zoom** (also under "Sharing on Zoom" on the Event tab): in Zoom choose **Share Screen → the window
+"Pitch Poll: Big Screen"** (not the whole screen) and tick **Share sound**. Viewers see only the Big Screen; the Host
+window stays private. With one screen, press F to make the Big Screen a window and keep it open (Zoom cannot show a
+minimised window), or run the host from your phone. Post the voting link in the Zoom chat. Best: join Zoom from a
+second device.
+
 **Health check**: run it the day before. It checks that the website is live, the database answers, the app and the
 online database are the same version, the host password is no longer `change-me`, and the laptop backup can log in.
 

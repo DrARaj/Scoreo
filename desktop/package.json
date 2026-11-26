@@ -15,7 +15,8 @@
     "dist": "npm run stage && electron-builder --win nsis portable"
   },
   "dependencies": {
-    "@electric-sql/pglite": "0.5.8"
+    "@electric-sql/pglite": "0.5.8",
+    "qrcode-generator": "2.0.4"
   },
   "devDependencies": {
     "electron": "45.5.0",
@@ -38,7 +39,8 @@
       "bundle/**",
       "dev-dropbox.json",
       "package.json",
-      "node_modules/@electric-sql/**"
+      "node_modules/@electric-sql/**",
+      "node_modules/qrcode-generator/**"
     ],
     "win": {
       "target": [
