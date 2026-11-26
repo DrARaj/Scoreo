@@ -11,6 +11,27 @@
 | `results.html` | Anyone | Standings and every judge's scores, for revealed teams only |
 | `soundlab.html` | Organiser | Compare every sound option side by side |
 
+## Branding and logos (host page)
+
+Everything a new event, year or round needs is set on the host page; no code change and no second database.
+
+| Host page section | Setting | Shows on |
+|---|---|---|
+| Event, branding and scoring | **Audience voting** On / Off (Off = jury only: no QR, phones cannot vote) | every page, Excel record |
+| | **Jury weight** (only when audience voting is on) | final score |
+| | **Round label** (e.g. "Round 2", "Final") | big screen, phone / jury / results headers, Excel record, archive list |
+| | **Welcome line**, **Theme line** | big screen welcome page |
+| | **Footer line** | bottom of the phone, jury and results pages |
+| Logos | upload, order (▲ ▼), name, **heading**, Normal / Large, replace image, delete | big screen, every phone page, jury cards, Excel record |
+
+- Leave a text line empty to hide it everywhere.
+- Logos next to each other with the same heading form one group under that heading; an empty heading means no heading.
+  Large makes a logo about twice the size of the others.
+- PNG, JPG, SVG or WebP, up to 1 MB each, at most 16. The four logos used until now are loaded once when the
+  database is first set up; delete them like any other.
+- "Start new event" keeps the branding and logos (like teams, judges and colours). Each archive records its round label.
+- The laptop backup copies logos together with uploaded sounds.
+
 ## Launchers (Windows)
 
 | Desktop icon | File in this folder | Does |

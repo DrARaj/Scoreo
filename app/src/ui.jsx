@@ -1,5 +1,5 @@
 // Shared visual pieces: brochure waves, masthead, toast, live counter, entry motion.
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { gsap } from 'gsap';
 import { useGSAP } from '@gsap/react';
 import CountUp from './bits/CountUp.jsx';
@@ -72,6 +72,26 @@ export function Credits({ labels = true, replay, loop, className = '' }) {
       .from('img, figcaption', { y: 16, autoAlpha: 0, duration: 0.9, stagger: 0.07, ease: 'expo.out' }, '-=0.7')
       .fromTo('.sheen', { xPercent: 0, skewX: -18 }, sweep, '-=0.5');
   }, { scope: ref, dependencies: [replay, logos.length > 0] });
+  // More logos than the space was designed for (narrow phones, many partners): shrink the whole plate to fit its box
+  // instead of cutting logos off. Every size inside is in em, so one font-size scales it all.
+  const key = logos.map((l) => l.id + l.size + l.aspect + l.group_label).join();
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      el.style.fontSize = '';
+      const core = el.firstElementChild, cs = getComputedStyle(core);
+      // the groups' layout widths only: the moving glint and the entrance animation must not count
+      const need = [...core.children].filter((c) => c.tagName === 'FIGURE').reduce((n, f) => n + f.offsetWidth, 0)
+        + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+      if (need > core.clientWidth + 1)
+        el.style.fontSize = (parseFloat(getComputedStyle(el).fontSize) * core.clientWidth / need * 0.98).toFixed(2) + 'px';
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el.parentElement);
+    return () => ro.disconnect();
+  }, [key, labels]);
   if (!logos.length) return null; // no logos on the host page: no plate
   return (
     <div ref={ref} className={`credits ${className}`}>
@@ -82,7 +102,8 @@ export function Credits({ labels = true, replay, loop, className = '' }) {
             {labels && <figcaption aria-hidden={!g.label || undefined}>{g.label || ' '}</figcaption>}
             <div className="cr-logos">
               {g.logos.map((l) => (
-                <img key={l.id} src={l.src} alt={l.name} style={{ height: logoWeight(l).toFixed(3) + 'em' }} />
+                <img key={l.id} src={l.src} alt={l.name}
+                  style={{ height: logoWeight(l).toFixed(3) + 'em', width: (logoWeight(l) * l.aspect).toFixed(3) + 'em' }} />
               ))}
             </div>
           </figure>

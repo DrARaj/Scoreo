@@ -370,7 +370,7 @@ function LogoCard({ act }) {
         _size: l ? l.size : 'normal', _aspect: aspect, _mime: mime, _b64: b64 }, l ? 'Image replaced' : 'Logo added: check its name and heading below');
     } catch (e) { toast(e.message, true); } finally { setBusy(false); }
   }
-  const move = (i, d) => { const ids = logos.map((l) => l.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]]; act('admin_order_logos', { _ids: ids }); };
+  const move = (i, d) => { const ids = logos.map((l) => l.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]]; act('admin_order_logos', { _order: ids }); };
   return (
     <>
       <p className="muted small">These logos appear on the big screen, every phone, the jury and results pages, the printed jury cards and the Excel record, left to right.

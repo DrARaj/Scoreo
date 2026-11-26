@@ -883,11 +883,19 @@ begin
 end $$;
 
 -- New left-to-right order: the list must hold every logo exactly once.
-create or replace function public.admin_order_logos(_pass text, _ids int[]) returns void
+-- _order is a JSON list of logo ids ([3, 1, 2]): what the browser sends, online and on the laptop alike.
+drop function if exists public.admin_order_logos(text, int[]);
+create or replace function public.admin_order_logos(_pass text, _order jsonb) returns void
 language plpgsql security definer set search_path = app, pg_temp as $$
+declare _ids int[];
 begin
   perform require_host(_pass);
-  if _ids is null or cardinality(_ids) <> (select count(*) from logos)
+  if jsonb_typeof(_order) is distinct from 'array'
+     or exists (select 1 from jsonb_array_elements(_order) x where jsonb_typeof(x) <> 'number') then
+    raise exception 'the new order must list every logo exactly once';
+  end if;
+  _ids := coalesce((select array_agg(x::int) from jsonb_array_elements_text(_order) x), '{}');
+  if cardinality(_ids) <> (select count(*) from logos)
      or (select count(distinct x) from unnest(_ids) x) <> cardinality(_ids)
      or exists (select 1 from unnest(_ids) x where x not in (select id from logos)) then
     raise exception 'the new order must list every logo exactly once';
@@ -917,5 +925,5 @@ grant execute on function
   public.admin_set_sound(text, jsonb), public.admin_set_custom_sound(text, text, text, text), public.get_custom_sound(text),
   public.get_branding(), public.admin_set_branding(text, text, text, text, text),
   public.admin_save_logo(text, int, text, text, text, numeric, text, text), public.admin_delete_logo(text, int),
-  public.admin_order_logos(text, int[])
+  public.admin_order_logos(text, jsonb)
 to anon;

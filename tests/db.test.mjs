@@ -409,11 +409,13 @@ test('logos: upload, edit, replace image, reorder, delete; host only; version ri
   assert.equal(+b.logos[0].aspect, 1.5);
 
   const ids = b.logos.map((l) => l.id);
-  await rejects(rpc('admin_order_logos', P, [ids[0]]), /every logo exactly once/);
-  await rejects(rpc('admin_order_logos', P, [...ids.slice(0, -1), ids[0]]), /every logo exactly once/);
-  await rejects(rpc('admin_order_logos', P, [...ids.slice(0, -1), 99999]), /every logo exactly once/);
-  await rejects(rpc('admin_order_logos', 'nope', ids), /wrong host password/);
-  await rpc('admin_order_logos', P, [...ids].reverse());
+  await rejects(rpc('admin_order_logos', P, JSON.stringify([ids[0]])), /every logo exactly once/);
+  await rejects(rpc('admin_order_logos', P, JSON.stringify([...ids.slice(0, -1), ids[0]])), /every logo exactly once/);
+  await rejects(rpc('admin_order_logos', P, JSON.stringify([...ids.slice(0, -1), 99999])), /every logo exactly once/);
+  await rejects(rpc('admin_order_logos', 'nope', JSON.stringify(ids)), /wrong host password/);
+  await rpc('admin_order_logos', P, JSON.stringify([...ids].reverse()));
+  await rejects(rpc('admin_order_logos', P, JSON.stringify(['x'])), /every logo exactly once/);
+  await rejects(rpc('admin_order_logos', P, JSON.stringify({ a: 1 })), /every logo exactly once/);
   assert.deepEqual((await rpc('get_branding')).logos.map((l) => l.id), [...ids].reverse());
 
   await rejects(rpc('admin_delete_logo', 'nope', id), /wrong host password/);
@@ -470,7 +472,7 @@ test('the laptop backup copies logos with the sound files, and refetches them wh
 
 test('deleting every logo stays deleted when the schema runs again', async () => {
   for (const l of (await rpc('get_branding')).logos) await rpc('admin_delete_logo', P, l.id);
-  await rpc('admin_order_logos', P, []);
+  await rpc('admin_order_logos', P, JSON.stringify([]));
   await db.exec(schemaSql());
   assert.deepEqual((await rpc('get_branding')).logos, []);
 });

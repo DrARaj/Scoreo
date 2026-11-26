@@ -22,6 +22,12 @@ with sync_playwright() as p:
     host.goto(BASE + 'host.html')
     host.fill('#pass', 'change-me'); host.click('text=Log in')
     expect(host.get_by_text('Running order')).to_be_visible(timeout=8000)
+    # a new database is jury only (Round 2); this run needs the audience, so switch it on in the host page (starts at 75%)
+    host.click('summary:has-text("Event, branding and scoring")')
+    host.select_option('#e-aud', 'on')
+    expect(host.locator('#e-w')).to_have_value('75')
+    host.click('text=Save event settings')
+    expect(host.get_by_text('Event settings saved')).to_be_visible(timeout=5000)
     host.click('summary:has-text("Teams")')
     for name, pitch in [('HealthBot', 'AI triage for rural clinics'), ('CleanWater', 'Low-cost household filters'), ('MamaCare', 'SMS reminders for antenatal visits')]:
         host.fill('#add-team [name=name]', name); host.fill('#add-team [name=pitch]', pitch); host.click('#add-team button')
