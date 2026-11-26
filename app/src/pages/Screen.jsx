@@ -151,7 +151,7 @@ function Idle({ ev, url, QR, juryOnly }) {
       <div>
         <SplitText text={ev.title} tag="h1" textAlign="left" splitType="words" delay={90} duration={0.9} from={{ opacity: 0, y: 60 }} />
         <p className="s-sub">{ev.subtitle}</p>
-        <p className="s-conclave">ACIES 2026 · 9th Annual Conclave · IIPH Gandhinagar</p>
+        <p className="s-conclave">IIPH Gandhinagar</p>
         <p className="s-theme">&ldquo;Advancing Health through Innovation, Equity and Resilience&rdquo;</p>
         {/* after the winners the event is over: thank people, and no QR (there is nothing left to vote on) */}
         {ev.winners_shown && <p className="s-thanks">Thank you for joining us. Congratulations to every team.</p>}
