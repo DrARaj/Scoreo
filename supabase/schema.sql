@@ -905,6 +905,13 @@ begin
   perform bump_brand();
 end $$;
 
+-- ---------- version ----------------------------------------------------
+-- The version of this file's database functions. Raise it with every change here that the laptop app and the online
+-- database must both have (the desktop app compares the two before an online event, desktop/lib/health.cjs).
+-- 1 = before versions existed (no get_version); 2 = reusable branding.
+create or replace function public.get_version() returns jsonb
+language sql immutable as $$ select jsonb_build_object('schema', 2) $$;
+
 -- ---------- permissions ----------------------------------------------
 -- Browsers call these with the publishable key (role anon). Nobody signs in, so the signed-in role gets nothing
 -- (Supabase grants it new functions by default, hence the explicit revoke).
@@ -925,5 +932,5 @@ grant execute on function
   public.admin_set_sound(text, jsonb), public.admin_set_custom_sound(text, text, text, text), public.get_custom_sound(text),
   public.get_branding(), public.admin_set_branding(text, text, text, text, text),
   public.admin_save_logo(text, int, text, text, text, numeric, text, text), public.admin_delete_logo(text, int),
-  public.admin_order_logos(text, jsonb)
+  public.admin_order_logos(text, jsonb), public.get_version()
 to anon;

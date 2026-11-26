@@ -37,6 +37,7 @@ the black window open. (First run: Node.js must be installed; the launcher does 
 
 | Read this | When you want to |
 |---|---|
+| [Desktop app](docs/desktop-app.md) | Run the event from one Windows program; handover to the college; reports to the developer |
 | [Online setup](docs/online-setup.md) | Put the event online and load-test it |
 | [Event day](docs/event-day.md) | Run the event: online + backup, laptop only, Zoom |
 | [Reference](docs/reference.md) | Look up pages, launchers, options, sounds, archives, tests |

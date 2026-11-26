@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'">
+<title>Pitch Poll</title>
+<link rel="stylesheet" href="start.css">
+</head>
+<body>
+<header class="top">
+  <div><strong>Pitch Poll</strong> <span id="ver" class="muted"></span></div>
+  <nav>
+    <button data-tab="event" class="on">Event</button>
+    <button data-tab="health">Health check</button>
+    <button data-tab="setup">Setup and handover</button>
+  </nav>
+</header>
+
+<main>
+  <div id="notes"></div><!-- messages show above every tab -->
+  <section id="tab-event">
+    <div id="idle" class="cards">
+      <div class="card big">
+        <h2>Online event</h2>
+        <p>The usual way. Opens the Host window and the Big Screen for the online website, and keeps a full copy on this
+          laptop every 5 seconds, ready to take over if the internet fails.</p>
+        <button id="go-online" class="btn">Start online event</button>
+      </div>
+      <div class="card big">
+        <h2>Offline event</h2>
+        <p>No internet needed. Everything runs on this laptop; phones join on the same wifi (or by the internet address
+          when there is one).</p>
+        <button id="go-fresh" class="btn">New session</button>
+        <button id="go-resume" class="btn ghost">Resume last session</button>
+        <p class="muted small">New session saves the last one to the archive first. Resume carries on after a crash or power cut.</p>
+      </div>
+    </div>
+    <div id="running" class="card" hidden>
+      <div class="row between">
+        <div><h2 id="run-title"></h2><p id="run-sub" class="muted"></p></div>
+        <div class="row">
+          <button id="show" class="btn ghost">Show the windows</button>
+          <button id="switch" class="btn warn" hidden>Switch to this laptop</button>
+          <button id="stop" class="btn danger">Stop event</button>
+        </div>
+      </div>
+      <div id="status" class="status"></div>
+    </div>
+    <details class="card"><summary>Server messages</summary><pre id="log"></pre></details>
+  </section>
+
+  <section id="tab-health" hidden>
+    <div class="card">
+      <h2>Health check</h2>
+      <p>Checks the online website and database, the versions, the host password and the laptop backup. Run it on the day before the event.</p>
+      <button id="run-health" class="btn">Run health check</button>
+      <ul id="health" class="checks"></ul>
+    </div>
+  </section>
+
+  <section id="tab-setup" hidden>
+    <form id="online" class="card">
+      <h2>Online site</h2>
+      <label>Website address (Netlify)<input name="siteUrl" placeholder="https://phic2026-vote.netlify.app"></label>
+      <label>Database address (Supabase → Project settings → API → Project URL)<input name="supabaseUrl" placeholder="https://xxxx.supabase.co"></label>
+      <label>Database publishable key (never the secret key)<input name="supabaseKey" placeholder="sb_publishable_…"></label>
+      <button class="btn">Save</button>
+    </form>
+    <div class="card">
+      <h2>Host password (online site)</h2>
+      <p id="pass-state" class="muted"></p>
+      <form id="pass" class="row"><input type="password" name="pass" placeholder="Host password" autocomplete="off"><button class="btn">Save password</button>
+        <button type="button" id="forget" class="btn ghost">Forget</button></form>
+      <p class="muted small">Saved encrypted by Windows for this Windows user. Used only to keep the laptop backup copy of an online event.</p>
+    </div>
+    <div class="card">
+      <h2>Big screen</h2>
+      <label>Show the big screen on<select id="display"></select></label>
+      <p class="muted small">With a projector connected, the big screen opens full screen on it. Press F on the big screen to leave or enter full screen.</p>
+    </div>
+    <div class="card">
+      <h2>Archives</h2>
+      <p>Every session is saved in <code id="archive-dir"></code>. Nothing there is ever deleted by Pitch Poll.</p>
+      <button id="open-archive" class="btn ghost">Open the archive folder</button>
+    </div>
+    <div class="card">
+      <h2>Reports to the developer</h2>
+      <p>To support this free app, it sends the developer (Dr Ankit Raj): <strong>usage reports</strong> (app version,
+        start and stop times, online or offline, health-check results, takeovers, crashes and error messages) and a
+        <strong>copy of each event archive</strong> (standings, every vote and score, judges' names, the host log with
+        times). Phones appear only as anonymous codes. Nothing is sent while switched off.</p>
+      <label class="row"><input type="checkbox" id="to-dev"> Send reports and archive copies to the developer</label>
+      <p id="dev-state" class="muted small"></p>
+      <button id="send-now" class="btn ghost">Send now</button>
+    </div>
+    <div class="card">
+      <h2>Handover to the college (one time)</h2>
+      <p>The code stays on the developer's GitHub. The database (Supabase) and the website (Netlify) move to accounts
+        made with the college's official email, so they belong to the college for good. Do the steps in order.</p>
+      <ol id="steps" class="steps"></ol>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">This app sends usage reports and copies of event records to the developer (Dr Ankit Raj) for support. See Setup.</footer>
+
+<dialog id="ask">
+  <form method="dialog" id="ask-form">
+    <h2>Host password</h2>
+    <p id="ask-text"></p>
+    <input type="password" id="ask-pass" autocomplete="off" required>
+    <div class="row"><button class="btn" value="ok">Start</button><button class="btn ghost" value="cancel" formnovalidate>Cancel</button></div>
+  </form>
+</dialog>
+<script src="start.js"></script>
+</body>
+</html>

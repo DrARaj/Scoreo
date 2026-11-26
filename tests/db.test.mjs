@@ -476,3 +476,7 @@ test('deleting every logo stays deleted when the schema runs again', async () =>
   await db.exec(schemaSql());
   assert.deepEqual((await rpc('get_branding')).logos, []);
 });
+
+test('the database reports its version, for the desktop app (raise it with every schema change)', async () => {
+  assert.deepEqual(await rpc('get_version'), { schema: 2 });
+});
