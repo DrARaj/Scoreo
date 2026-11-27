@@ -1,14 +1,15 @@
 // Host control panel (laptop or phone). Everything here calls password-checked database functions.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Lenis from 'lenis';
-import { configured, laptop, rpc, timed, usePoll, useNow, secondsLeft, isOpen, qrSvg, qrFrame, pageUrl, usePublicBase, applyBrand } from '../lib/api.js';
-import { Masthead, toast, Live, useEnter, Ring, reduced, CREDITS } from '../ui.jsx';
+import { configured, laptop, rpc, timed, usePoll, useNow, secondsLeft, isOpen, qrSvg, qrFrame, pageUrl, usePublicBase, applyBrand,
+  currentLogos, logoWeight, useLogos } from '../lib/api.js';
+import { Masthead, Footer, toast, Live, useEnter, Ring, reduced, Credits } from '../ui.jsx';
 import { MOMENTS, RECORDED, DEFAULT_PICKS, createDirector } from '../lib/showSound.js';
 import * as S from '../lib/sounds.js';
 import { downloadRecord } from '../lib/record.js';
 import sans800 from '../fonts/AlegreyaSans-800.woff2?url';
 
-const MODES = { idle: 'Screen: welcome + QR', pitch: 'Screen: now pitching', reveal: 'Screen: result', leaderboard: 'Screen: leaderboard', winners: 'Screen: winners' };
+const MODES = { idle: 'Screen: welcome + QR', idleJury: 'Screen: welcome', pitch: 'Screen: now pitching', reveal: 'Screen: result', leaderboard: 'Screen: leaderboard', winners: 'Screen: winners' };
 
 export default function Host() {
   const [pass, setPass] = useState(() => sessionStorage.getItem('pp_host') || '');
@@ -25,7 +26,7 @@ export default function Host() {
   useEffect(() => {
     if (err && !live) { sessionStorage.removeItem('pp_host'); toast(err.message, true); setPass(''); }
   }, [err]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => applyBrand(live?.state.event), [live?.state.event.color_primary, live?.state.event.color_accent]);
+  useEffect(() => applyBrand(live?.state.event), [live?.state.event.color_primary, live?.state.event.color_accent, live?.state.event.brand_rev]);
 
   async function act(fn, args = {}, ok) {
     try { await rpc(fn, { _pass: pass, ...args }); } catch (e) { toast(e.message, true); return false; }
@@ -39,21 +40,23 @@ export default function Host() {
 
   const { data, state } = live;
   const t = state.team, mode = state.event.screen, open = isOpen(t);
+  const juryOnly = state.event.jury_weight === 100; // round 2: no audience, so no audience counts or QR prompts
   return (
     <>
-      <Masthead title={state.event.title} sub="Host control" wide />
-      <LiveBar t={t} mode={mode} open={open} judges={data.jurors.length} act={act} secs={secs}
+      <Masthead title={state.event.title} sub="Host control" round={state.event.round_label} wide />
+      <LiveBar juryOnly={juryOnly} t={t} mode={mode} open={open} judges={data.jurors.length} act={act} secs={secs}
         allRevealed={data.team_rows.length > 0 && data.team_rows.every((r) => r.revealed)} />
       <main className="wrap wide">
         {pass === 'change-me' && <div className="card" style={{ borderColor: 'var(--danger, #b3261e)' }}><strong>Change the host password before the event.</strong> Pitch Poll can be opened from the internet, so anyone who guesses <code>change-me</code> could control the show. Change it under "New event and archives".</div>}
-        <Order data={data} t={t} act={act} secs={secs} setSecs={setSecs} />
+        <Order juryOnly={juryOnly} data={data} t={t} act={act} secs={secs} setSecs={setSecs} />
         <details className="card"><summary>Teams</summary><Teams key={'t' + version} rows={data.team_rows} act={act} bump={bump} /></details>
         <details className="card"><summary>Jury</summary><Jurors data={data} act={act} bump={bump} /></details>
         <details className="card"><summary>Sound</summary><SoundSettings ev={state.event} act={act} /></details>
         <details className="card"><summary>Event, branding and scoring</summary><EventForm key={'e' + version} ev={data.event} act={act} bump={bump} /></details>
+        <details className="card"><summary>Logos</summary><LogoCard act={act} /></details>
         <details className="card"><summary>Records and host log</summary><Records data={data} pass={pass} /></details>
         <details className="card"><summary>New event and archives</summary><Danger act={act} setPass={setPass} bump={bump} pass={pass} /></details>
-        <p className="small"><a href="results.html" target="_blank">Public results page</a> · <a href="./" target="_blank">Audience voting page</a> · <a href="screen.html" target="_blank">Big screen</a></p>
+        <p className="small"><a href="results.html" target="_blank">Public results page</a> · {juryOnly ? null : <><a href="./" target="_blank">Audience voting page</a> · </>}<a href="screen.html" target="_blank">Big screen</a></p>
       </main>
     </>
   );
@@ -88,10 +91,10 @@ function nextStep(t, mode, open, allRevealed, act, secs) {
   return null;
 }
 
-function LiveBar({ t, mode, open, judges, act, secs, allRevealed }) {
+function LiveBar({ juryOnly, t, mode, open, judges, act, secs, allRevealed }) {
   const ref = useEnter((t?.id ?? '') + mode, { x: 0, y: -10 });
   const left = t ? secondsLeft(t.closes_at) : 0;
-  const label = mode === 'voting' ? (open ? 'Voting is open' : 'Voting closed') : MODES[mode];
+  const label = mode === 'voting' ? (open ? 'Voting is open' : 'Voting closed') : (juryOnly && mode === 'idle' ? MODES.idleJury : MODES[mode]);
   const next = nextStep(t, mode, open, allRevealed, act, secs);
   return (
     <div style={{ position: 'sticky', top: 0, zIndex: 5, background: 'var(--brand)', color: '#fff', padding: '12px 0', boxShadow: '0 8px 24px -12px rgba(0,0,0,.5)' }}>
@@ -100,7 +103,7 @@ function LiveBar({ t, mode, open, judges, act, secs, allRevealed }) {
           <div data-in>
             <span className="small" style={{ color: 'var(--cream)' }}>{label}</span>
             <h2 style={{ color: '#fff', margin: 0 }}>{t ? t.name : 'No team selected'}</h2>
-            {t && <span className="small" style={{ color: 'var(--cream)' }}><Live value={t.votes} /> audience votes · <Live value={t.jury_done} />/{judges} judges scored{t.revealed ? ' · revealed' : ''}</span>}
+            {t && <span className="small" style={{ color: 'var(--cream)' }}>{juryOnly ? null : <><Live value={t.votes} /> audience votes · </>}<Live value={t.jury_done} />/{judges} judges scored{t.revealed ? ' · revealed' : ''}</span>}
           </div>
           {open && <div data-in style={{ background: '#fff', borderRadius: 99, padding: 3 }}><Ring left={left} /></div>}
         </div>
@@ -110,7 +113,7 @@ function LiveBar({ t, mode, open, judges, act, secs, allRevealed }) {
           {t?.revealed && mode !== 'reveal' && <button className="btn sm" style={btnLive} onClick={() => act('admin_reveal')}>Show result again</button>}
           <span className="host-gap" />
           {['idle', 'leaderboard', 'winners'].map((m) => (
-            <button key={m} className="btn sm" style={mode === m ? btnOn : btnLive} onClick={() => act('admin_set_screen', { _screen: m })}>{MODES[m]}</button>
+            <button key={m} className="btn sm" style={mode === m ? btnOn : btnLive} onClick={() => act('admin_set_screen', { _screen: m })}>{juryOnly && m === 'idle' ? MODES.idleJury : MODES[m]}</button>
           ))}
           {open && <button className="btn sm host-danger" onClick={() => confirm('Close voting now? Phones stop accepting votes at once.') && act('admin_close_now', {}, 'Voting closed')}>Close voting now</button>}
         </div>
@@ -126,7 +129,7 @@ function status(t) {
   return <span className="pill">Not started</span>;
 }
 
-function Order({ data, t, act, secs, setSecs }) {
+function Order({ juryOnly, data, t, act, secs, setSecs }) {
   const ref = useEnter(data.team_rows.length);
   const cur = t?.id;
   const rows = data.team_rows;
@@ -144,7 +147,7 @@ function Order({ data, t, act, secs, setSecs }) {
         <label className="row small" style={{ margin: 0, fontWeight: 400 }}>Voting time
           <input type="number" min="5" max="900" value={secs} onChange={(e) => setSecs(+e.target.value)} style={{ width: '6rem' }} /> s</label></div>
       <div className="scroll-x"><table ref={ref}>
-        <thead><tr><th>Order</th><th>Team</th><th>Status</th><th className="num">Audience</th><th className="num">Judges</th><th /></tr></thead>
+        <thead><tr><th>Order</th><th>Team</th><th>Status</th>{!juryOnly && <th className="num">Audience</th>}<th className="num">Judges</th><th /></tr></thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={r.id} data-in style={r.id === cur ? { background: 'color-mix(in oklab, var(--gold) 16%, transparent)' } : undefined}>
@@ -153,7 +156,7 @@ function Order({ data, t, act, secs, setSecs }) {
                 <button className="btn sm ghost" aria-label={`Move ${r.name} down`} disabled={i === rows.length - 1} onClick={() => move(i, 1)}>▼</button>
               </div></td>
               <td><strong>{i + 1}. {r.name}</strong></td><td>{status(r)}</td>
-              <td className="num"><Live value={r.votes} /></td><td className="num">{r.jurors_scored}/{data.jurors.length}</td>
+              {!juryOnly && <td className="num"><Live value={r.votes} /></td>}<td className="num">{r.jurors_scored}/{data.jurors.length}</td>
               <td><div className="row" style={{ justifyContent: 'flex-end' }}>
                 <button className="btn sm ghost" onClick={() => act('admin_set_screen', { _screen: 'pitch', _team: r.id })}>Show on screen</button>
                 <button className="btn sm" disabled={r.revealed} onClick={() => {
@@ -211,14 +214,13 @@ function TeamRow({ r, act, bump }) {
 function Jurors({ data, act, bump }) {
   const base = usePublicBase(); // internet address when available, so judges on mobile data can open their link
   const juryUrl = (token) => new URL('jury.html?k=' + token, base).href;
-  function print() {
-    const w = window.open('', '_blank');
+  async function print() {
+    const w = window.open('', '_blank'); // opened first: browsers only allow it straight from the click
+    const list = await currentLogos();
     const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    // the event credits in one line, in their usual order and proportions; ACIES 2026 written under its mark as on the screens
-    const logos = `<div class="lr">${CREDITS.map((g) => g.logos.map(([src, alt, aspect, weight]) => {
-      const img = `<img src="${pageUrl(src)}" alt="${esc(alt)}" style="height:${Math.round(44 * weight / Math.sqrt(aspect))}px">`;
-      return g.name ? `<span class="lk">${img}<span>${esc(g.name)}</span></span>` : img;
-    }).join('')).join('')}</div>`;
+    // the logos from the "Logos" card in one line, in their order and proportions, as on the screens
+    const logos = `<div class="lr">${list.map((l) =>
+      `<img src="${l.src.startsWith('data:') ? l.src : pageUrl(l.src)}" alt="${esc(l.name)}" style="height:${Math.round(44 * logoWeight(l))}px">`).join('')}</div>`;
     w.document.write(`<!doctype html><meta charset="utf-8"><title>Jury cards</title>
       <style>@font-face{font-family:'Alegreya Sans';font-weight:800;src:url(${new URL(sans800, location.href).href}) format('woff2')}
       body{font-family:Georgia,serif;margin:0;color:#03314f}.c{width:48%;display:inline-block;box-sizing:border-box;border:2px solid #c9965e;border-radius:14px;padding:16px;margin:1%;page-break-inside:avoid;text-align:center;vertical-align:top}
@@ -278,10 +280,19 @@ function Jurors({ data, act, bump }) {
   );
 }
 
+function Field({ id, label, hint, children }) { // one-line label, the control, then the explanation under it
+  return <div className="field"><label htmlFor={id}>{label}</label>{children}{hint && <p className="hint">{hint}</p>}</div>;
+}
+
 function EventForm({ ev, act, bump }) {
   const [f, setF] = useState({ title: ev.title, sub: ev.subtitle, c1: ev.color_primary, c2: ev.color_accent, w: ev.jury_weight,
+    aud: ev.jury_weight < 100, round: ev.round_label ?? '', welcome: ev.welcome_line ?? '', theme: ev.theme_line ?? '', footer: ev.footer_line ?? '',
     crit: ev.criteria.map((c) => `${c.name} | ${c.max}`).join('\n') });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  // audience voting off = jury weight 100 (the database then refuses phone votes and every page hides them);
+  // switching it on starts from 75%, the usual split
+  const setAud = (e) => { const on = e.target.value === 'on'; setF({ ...f, aud: on, w: on ? (+f.w < 100 ? f.w : 75) : 100 }); };
+  const w = f.aud ? +f.w : 100;
   async function save(e) {
     e.preventDefault();
     const criteria = f.crit.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
@@ -289,29 +300,178 @@ function EventForm({ ev, act, bump }) {
     });
     if (criteria.some((c) => !c.name || !(c.max > 0))) return toast('Each criteria line needs a name, a | and a number, e.g. "Innovation | 10"', true);
     if (await act('admin_set_event', { _title: f.title, _subtitle: f.sub, _logo_url: ev.logo_url, _color_primary: f.c1, _color_accent: f.c2,
-      _jury_weight: +f.w, _criteria: criteria }, 'Event settings saved')) bump();
+      _jury_weight: w, _criteria: criteria })
+      && await act('admin_set_branding', { _round_label: f.round, _welcome_line: f.welcome, _theme_line: f.theme, _footer_line: f.footer },
+        'Event settings saved')) bump();
   }
   return (
-    <form onSubmit={save}>
-      <div className="grid2">
-        <div><label htmlFor="e-title">Event title</label><input id="e-title" required value={f.title} onChange={set('title')} /></div>
-        <div><label htmlFor="e-sub">Subtitle</label><input id="e-sub" value={f.sub} onChange={set('sub')} /></div>
-        <div className="row">
-          <div style={{ flex: 1 }}><label htmlFor="e-c1">Main colour</label><input id="e-c1" type="color" value={f.c1} onChange={set('c1')} /></div>
-          <div style={{ flex: 1 }}><label htmlFor="e-c2">Gold / highlight</label><input id="e-c2" type="color" value={f.c2} onChange={set('c2')} /></div>
-        </div>
-        <div><label htmlFor="e-w">Jury weight in final score (%)</label><input id="e-w" type="number" min="0" max="100" required value={f.w} onChange={set('w')} /></div>
+    <form onSubmit={save} className="ev-form">
+      <div className="ev-main">
+        <fieldset>
+          <legend>Event</legend>
+          <div className="ev-grid">
+            <Field id="e-title" label="Event title"><input id="e-title" name="title" autoComplete="off" required value={f.title} onChange={set('title')} /></Field>
+            <Field id="e-sub" label="Subtitle" hint="Under the title, in gold italics."><input id="e-sub" name="subtitle" autoComplete="off" value={f.sub} onChange={set('sub')} /></Field>
+            <Field id="e-round" label="Round / stage" hint="E.g. Round 2, Semi-final, Grand Finale. Leave empty for none.">
+              <input id="e-round" name="round" autoComplete="off" maxLength={200} placeholder="Round 2…" value={f.round} onChange={set('round')} /></Field>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Big screen and pages</legend>
+          <div className="ev-grid">
+            <Field id="e-welcome" label="Welcome line" hint="Big screen, under the subtitle. E.g. the host institution.">
+              <input id="e-welcome" name="welcome" autoComplete="off" maxLength={200} value={f.welcome} onChange={set('welcome')} /></Field>
+            <Field id="e-theme" label="Theme line" hint="Big screen, shown in quotes.">
+              <input id="e-theme" name="theme" autoComplete="off" maxLength={200} value={f.theme} onChange={set('theme')} /></Field>
+            <Field id="e-footer" label="Footer line" hint="Bottom of the phone, jury and results pages.">
+              <input id="e-footer" name="footer" autoComplete="off" maxLength={200} value={f.footer} onChange={set('footer')} /></Field>
+          </div>
+          <p className="hint">Leave a line empty to hide it everywhere.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Colours</legend>
+          <div className="ev-grid">
+            <Field id="e-c1" label="Main colour" hint="Header bands and buttons."><input id="e-c1" type="color" value={f.c1} onChange={set('c1')} /></Field>
+            <Field id="e-c2" label="Highlight colour" hint="Gold accents."><input id="e-c2" type="color" value={f.c2} onChange={set('c2')} /></Field>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Scoring</legend>
+          <div className="ev-grid">
+            <Field id="e-aud" label="Audience voting" hint={f.aud ? 'Phones score each pitch 0–10.' : 'Phones cannot vote; the big screen shows no QR code.'}>
+              <select id="e-aud" value={f.aud ? 'on' : 'off'} onChange={setAud}>
+                <option value="on">On: audience scores count</option><option value="off">Off: jury only</option></select></Field>
+            {f.aud && <Field id="e-w" label="Jury share of the final score (%)" hint={`The audience gets the other ${100 - (w || 0)}%.`}>
+              <input id="e-w" type="number" inputMode="numeric" min="0" max="99" required value={f.w} onChange={set('w')} /></Field>}
+          </div>
+          <p className="formula">{f.aud
+            ? <>Final score = jury score × {w || 0}% + audience score × {100 - (w || 0)}%. Audience score = average phone score (0–10) × 10; a team with no audience votes scores 0 there.</>
+            : <>Final score = jury score (each judge's total as a % of the maximum, averaged).</>}</p>
+          <Field id="e-crit" label="Jury criteria" hint="One per line as Name | max marks. Changing them after judges have scored is allowed, and recorded in the log.">
+            <textarea id="e-crit" rows="5" required spellCheck={false} value={f.crit} onChange={set('crit')} /></Field>
+        </fieldset>
+        <button className="btn">Save event settings</button>
       </div>
-      <p className="muted small">Final = jury score × {+f.w || 0}% + audience average score (0–10, ×10) × {100 - (+f.w || 0)}%</p>
-      <label htmlFor="e-crit">Jury criteria, one per line as <em>Name | max marks</em></label>
-      <textarea id="e-crit" rows="6" required value={f.crit} onChange={set('crit')} />
-      <p className="muted small">Changing criteria after judges have scored is allowed but recorded in the public log.</p>
-      <button className="btn">Save event settings</button>
+      <aside className="ev-preview" aria-label="Live preview">
+        <BrandPreview f={f} />
+      </aside>
     </form>
   );
 }
 
-// This session's record: one Excel workbook (standings, jury scores, audience ballots, host log) and the host action log.
+// Live preview of the unsaved settings: the big screen's welcome page and a phone's header and footer, drawn with the
+// real components and the same type scale (screen.css sizes are in vmin; here 1vmin of a 16:9 screen = 0.5625cqw).
+function BrandPreview({ f }) {
+  const vars = { '--brand': f.c1, '--gold': f.c2 };
+  const QR = useMemo(() => qrSvg(pageUrl()), []);
+  return (
+    <div style={vars}>
+      <p className="pv-label">Big screen: welcome page</p>
+      <div className="pv-screen">
+        <div className="pv-text">
+          <h1>{f.title || 'Event title'}</h1>
+          {f.sub && <p className="pv-sub">{f.sub}</p>}
+          {f.welcome && <p className="pv-welcome">{f.welcome}</p>}
+          {f.theme && <p className="pv-theme">&ldquo;{f.theme}&rdquo;</p>}
+        </div>
+        {f.aud && <div className="pv-qr"><i dangerouslySetInnerHTML={{ __html: QR }} /><span>Scan to vote</span></div>}
+        <div className="pv-credits">{f.round && <p className="pv-round"><i />{f.round}<i /></p>}<Credits /></div>
+      </div>
+      <p className="pv-label">Phone: top and bottom of the page</p>
+      <div className="pv-phone">
+        <Masthead title={f.title || 'Event title'} sub={f.sub} round={f.round} />
+        <div className="pv-gap">…</div>
+        <Footer text={f.footer} />
+      </div>
+    </div>
+  );
+}
+
+// Logos on every page (projector, phones, jury and results pages, jury cards, Excel record), left to right.
+// Neighbouring logos with the same heading form one group; an empty heading = a group with no heading.
+const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp'];
+function readLogo(file) { // → { mime, b64, aspect } or throws a message for the host
+  return new Promise((resolve, reject) => {
+    if (!LOGO_TYPES.includes(file.type)) return reject(new Error('Logos must be PNG, JPG, SVG or WebP images.'));
+    if (file.size > 1000000) return reject(new Error('That file is over 1 MB. Save a smaller version (about 600 px tall is plenty).'));
+    const r = new FileReader();
+    r.onerror = () => reject(new Error('Could not read the file.'));
+    r.onload = () => {
+      const url = String(r.result), img = new Image();
+      img.onload = async () => {
+        let aspect = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 0;
+        if (file.type === 'image/svg+xml') { // an SVG without a size: take its shape from the viewBox
+          const vb = /viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(await file.text());
+          if (vb && +vb[2] > 0) aspect = +vb[1] / +vb[2];
+        }
+        if (!(aspect >= 0.2 && aspect <= 8)) return reject(new Error('This image is too long and thin for the logo row (width must be 0.2 to 8 times its height).'));
+        resolve({ mime: file.type, b64: url.split(',')[1], aspect: Math.round(aspect * 1000) / 1000 });
+      };
+      img.onerror = () => reject(new Error('This file does not open as an image.'));
+      img.src = url;
+    };
+    r.readAsDataURL(file);
+  });
+}
+
+function LogoCard({ act }) {
+  const logos = useLogos();
+  const [busy, setBusy] = useState(false);
+  async function upload(file, id) {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const { mime, b64, aspect } = await readLogo(file);
+      const l = logos.find((x) => x.id === id);
+      const name = l ? l.name : file.name.replace(/\.[a-z0-9]+$/i, '').replace(/[-_]+/g, ' ').trim() || 'Logo';
+      await act('admin_save_logo', { _id: id ?? null, _name: name, _group_label: l ? l.group_label : (logos.at(-1)?.group_label ?? ''),
+        _size: l ? l.size : 'normal', _aspect: aspect, _mime: mime, _b64: b64 }, l ? 'Image replaced' : 'Logo added: check its name and heading below');
+    } catch (e) { toast(e.message, true); } finally { setBusy(false); }
+  }
+  const move = (i, d) => { const ids = logos.map((l) => l.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]]; act('admin_order_logos', { _order: ids }); };
+  return (
+    <>
+      <p className="muted small">These logos appear on the big screen, every phone, the jury and results pages, the printed jury cards and the Excel record, left to right.
+        Logos next to each other with the same <strong>heading</strong> form one group under that heading (for example "Organised by"); leave the heading empty for no heading.
+        <strong> Large</strong> makes a logo about twice the size of the others. PNG, JPG, SVG or WebP, up to 1 MB each, at most 16.</p>
+      <div style={{ fontSize: 56, background: '#fff', borderRadius: 14, padding: '10px 12px', overflowX: 'auto' }} aria-label="Preview">
+        {logos.length ? <Credits /> : <p className="muted small" style={{ margin: 0 }}>No logos: the pages show none.</p>}</div>
+      <div className="scroll-x"><table><thead><tr><th>Order</th><th>Logo</th><th>Name</th><th>Heading</th><th>Size</th><th /></tr></thead>
+        <tbody>{logos.map((l, i) => <LogoRow key={l.id + ':' + l.name + ':' + l.group_label + ':' + l.size} l={l} i={i} n={logos.length}
+          move={move} act={act} upload={upload} busy={busy} />)}</tbody></table></div>
+      <label className="btn" style={{ marginTop: 12, opacity: busy || logos.length >= 16 ? 0.5 : 1 }}>
+        {busy ? 'Uploading…' : 'Upload logo…'}
+        <input type="file" accept={LOGO_TYPES.join(',')} hidden disabled={busy || logos.length >= 16}
+          onChange={(e) => { upload(e.target.files[0]); e.target.value = ''; }} /></label>
+    </>
+  );
+}
+
+function LogoRow({ l, i, n, move, act, upload, busy }) {
+  const [v, setV] = useState({ name: l.name, group: l.group_label, size: l.size });
+  const changed = v.name !== l.name || v.group !== l.group_label || v.size !== l.size;
+  return (
+    <tr>
+      <td><div className="row" style={{ flexWrap: 'nowrap', gap: 4 }}>
+        <button className="btn sm ghost" aria-label={`Move ${l.name} left`} disabled={i === 0} onClick={() => move(i, -1)}>▲</button>
+        <button className="btn sm ghost" aria-label={`Move ${l.name} right`} disabled={i === n - 1} onClick={() => move(i, 1)}>▼</button></div></td>
+      <td><img src={l.src} alt="" style={{ height: 36, maxWidth: 120, objectFit: 'contain', background: '#fff', borderRadius: 4 }} /></td>
+      <td><input aria-label="Name" value={v.name} maxLength={120} onChange={(e) => setV({ ...v, name: e.target.value })} /></td>
+      <td><input aria-label="Heading" value={v.group} maxLength={80} placeholder="(no heading)" onChange={(e) => setV({ ...v, group: e.target.value })} /></td>
+      <td><select aria-label="Size" value={v.size} onChange={(e) => setV({ ...v, size: e.target.value })}>
+        <option value="normal">Normal</option><option value="large">Large</option></select></td>
+      <td><div className="row" style={{ justifyContent: 'flex-end' }}>
+        <button className="btn sm" disabled={!changed} onClick={() => act('admin_save_logo', { _id: l.id, _name: v.name, _group_label: v.group, _size: v.size,
+          _aspect: null, _mime: null, _b64: null }, 'Logo saved')}>Save</button>
+        <label className="btn sm ghost" style={{ margin: 0, opacity: busy ? 0.5 : 1 }}>Replace image
+          <input type="file" accept={LOGO_TYPES.join(',')} hidden disabled={busy} onChange={(e) => { upload(e.target.files[0], l.id); e.target.value = ''; }} /></label>
+        <button className="btn sm ghost" onClick={() => confirm(`Remove the ${l.name} logo from every page?`) && act('admin_delete_logo', { _id: l.id }, 'Logo removed')}>Delete</button>
+      </div></td>
+    </tr>
+  );
+}
+
+// This session's record: one Excel (.xlsx) workbook (3 sheets when jury_weight === 100, or 4 sheets with audience ballots) and the host action log.
 // Host only (needs the password).
 const clock = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 function Records({ data, pass }) {
@@ -326,7 +486,7 @@ function Records({ data, pass }) {
   }
   return (
     <>
-      <p className="muted small">One Excel file with four sheets: final standings, every judge's scores, every audience ballot (each phone shown as an anonymous code) and the host log. Formatted with the event logos, ready to print or share. Covers revealed teams.</p>
+      <p className="muted small">One Excel file with {data.event.jury_weight === 100 ? 'three' : 'four'} sheets: final standings, every judge's scores, {data.event.jury_weight === 100 ? '' : 'every audience ballot (each phone shown as an anonymous code) '}and the host log. Formatted with the event logos, ready to print or share. Covers revealed teams.</p>
       <div className="row">
         <button className="btn gold" onClick={excel} disabled={busy}>{busy ? 'Preparing…' : 'Download record (Excel)'}</button>
       </div>
@@ -342,7 +502,7 @@ function Records({ data, pass }) {
   );
 }
 
-// Every finished session, kept permanently in the database. Downloads as CSV.
+// Every finished session, kept permanently in the database. Downloads as Excel (.xlsx).
 function Archives({ pass, version }) {
   const [list, setList] = useState(null);
   useEffect(() => { rpc('admin_list_archives', { _pass: pass }).then(setList).catch(() => setList([])); }, [pass, version]);
@@ -431,7 +591,7 @@ function SoundSettings({ ev, act }) {
   return (
     <>
       <p className="muted small">Sound plays from the projector laptop only (phones stay silent). On the projector, the first click or key press
-        (for example F for full screen) turns sound on. Every recorded sound is CC0 or public domain; generated sounds are original.
+        (for example F for full screen) turns sound on. Recorded sounds are CC0, CC BY 4.0 (Kevin MacLeod), or organiser-owned; generated sounds are original.
         To compare all options side by side, open the <a href="soundlab.html" target="_blank">Sound Lab</a>.</p>
       <div className="row" style={{ gap: 18, margin: '8px 0 14px' }}>
         <label className="row" style={{ margin: 0 }}>

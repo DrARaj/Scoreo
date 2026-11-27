@@ -7,7 +7,9 @@ so the work can be picked up later without re-reading the whole project.
 
 Run things the usual way: `npm run build`, then `npm run dev` (in-memory server on port 8787) and open
 `/screen.html` (projector), `/` (phone), `/host.html` (host, password `change-me` until changed).
-Browser test: `python tests/e2e.py http://127.0.0.1:8787/ <screenshot folder>`.
+Browser test: `python tests/e2e.py http://127.0.0.1:8787/ <screenshot folder>` (note: on `2nd-round`, where `jury_weight` defaults to `100`, lower `jury_weight` below `100` in the host panel first because `tests/e2e.py` exercises the mixed-mode audience voting flow).
+
+See also [design.md](design.md) and [../TODOS.md](../TODOS.md).
 
 ---
 
@@ -26,8 +28,9 @@ Browser test: `python tests/e2e.py http://127.0.0.1:8787/ <screenshot folder>`.
 - Default for brand-new databases: `supabase/schema.sql`, `create table app.event … subtitle … default`.
 - One-off upgrade line in the same file (`update app.event set subtitle = 'Shark Tank-style Innovation Challenge' where subtitle = 'ACIES 2026 · …'`):
   if the default is changed, change this line too, or older databases keep the old text.
-- Where it shows: `app/src/pages/Screen.jsx` (`Idle`, `<p className="s-sub">`), `app/src/ui.jsx` (`Masthead`, the `<span>` under the title;
+- Where it shows: `app/src/pages/Screen.jsx` (`Idle`, `<p className="s-sub">`, plus the `scr-title` header subtitle), `app/src/ui.jsx` (`Masthead`, the `<span>` under the title;
   hidden on phones while voting).
+- **`2nd-round` note:** ACIES logo branding was removed from the on-screen credit rail (`alpha.svg` is favicon-only; `Screen.jsx` drops the ACIES conclave text line on the welcome screen), while fallback strings in `ui.jsx` (`Footer`), `Audience.jsx`, and `Jury.jsx` still carry `ACIES 2026` (tracked in [../TODOS.md](../TODOS.md)).
 
 **Effort:** a minute (host settings). No rebuild needed.
 
@@ -35,26 +38,22 @@ Browser test: `python tests/e2e.py http://127.0.0.1:8787/ <screenshot folder>`.
 
 ## 11. Pitch screen: empty space and the moving background
 
-**Status:** organiser has a different idea for this screen. Do not implement the proposal below without asking.
+**Status:** Partially implemented (`t.pitch` blur-text display done; still background mood deferred).
 
-**What was observed.** The "Now pitching" scene shows only "Now pitching", the team name and "Team N of M";
-most of the screen is empty. The animated shader background keeps moving while a person presents on stage,
-which pulls the audience's eyes away from the speaker.
+**What was observed.** Originally, the "Now pitching" scene showed only "Now pitching", the team name, and "Team N of M", leaving most of the screen empty while the animated shader background kept moving during a stage presentation.
 
-**What was proposed (for reference only).**
-- Keep the background still during the pitch (motion saved for voting and the reveal).
-- Use the empty space for the team's one-line pitch in large type.
+**What is implemented vs. remaining.**
+- **Implemented:** `app/src/pages/Screen.jsx` (`Pitch`) now renders `{t.pitch && <BlurText text={t.pitch} className="s-pitch" animateBy="words" delay={60} />}` (styled by `.s-pitch` in `app/src/pages/screen.css`), and hides `.mini-qr` when `juryOnly` (`jury_weight === 100`).
+- **Remaining (deferred):** Keeping the background still during the pitch (`uSpeed: 0` in `ShaderBg.jsx`). `Screen.jsx` (`let mood = 'idle'`) still assigns the `'idle'` mood to `pitch`, and `app/src/pages/ShaderBg.jsx` defines only `idle`, `voting`, `urgent`, `reveal`, and `leaderboard` (no `'still'` mood yet).
 
 **Where the code is.**
-- Scene: `app/src/pages/Screen.jsx` → `function Pitch({ t, order, total })`.
-- Background mood: `Screen.jsx`, the `let mood = 'idle'` block. The pitch scene currently gets the default `'idle'` mood.
-  Moods are handled in `app/src/pages/ShaderBg.jsx` (ShaderGradient props per mood). A "still" mood could set the
-  animation speed to 0 there.
-- Small top-right QR during the pitch: `Screen.jsx`, `{shown?.kind === 'pitch' && <div className="mini-qr">…`; size in
+- Scene: `app/src/pages/Screen.jsx` → `function Pitch({ t, order, total, juryOnly })`.
+- Background mood: `Screen.jsx`, the `let mood = 'idle'` block, and `app/src/pages/ShaderBg.jsx` (ShaderGradient props per mood).
+- Small top-right QR during the pitch (mixed mode only): `Screen.jsx`, `{shown?.kind === 'pitch' && !juryOnly && <div className="mini-qr">…`; size in
   `app/src/pages/screen.css` (`.mini-qr i { width: 14vmin }`).
 - Styles: `.s-team`, `.s-pitch`, `.s-meta` in `screen.css`.
 
-**Effort:** depends on the organiser's idea.
+**Effort:** ~10 minutes to add a `'still'` mood in `ShaderBg.jsx` if desired.
 
 ---
 
@@ -72,7 +71,7 @@ event laptop.
 | Animated gradient background (WebGL, @shadergradient/react) | `app/src/pages/ShaderBg.jsx`, used in `Screen.jsx`; auto-falls back to a static gradient if FPS < 30 (`gpuOk`) |
 | Film grain | `screen.css`, `.scr-scrim::after`, strength `--grain: .05` on `.scr` |
 | Gold star sparks (react-bits ClickSpark) | `app/src/bits/ClickSpark.jsx`; used in `Reveal` and `Winners` (Screen.jsx), wrapping the phone page (`Audience.jsx`) and the jury page (`Jury.jsx`) |
-| Star border glow (react-bits StarBorder) | `app/src/bits/StarBorder.jsx`; welcome QR (`Idle`), phone "Lock my vote", jury "Submit scores" |
+| Star border glow (react-bits StarBorder) | `app/src/bits/StarBorder.jsx`; welcome QR (`Idle`, hidden when `juryOnly`), phone "Lock my vote", jury "Review and submit" and "Submit scores" |
 | Shine on text (react-bits ShinyText) | `app/src/bits/ShinyText.jsx`; reveal final score |
 | Gold glint sweep on the logo plate | `app/src/ui.jsx` → `Credits` (`.sheen`); repeats every ~9 s on the welcome screen (`loop` prop) and once per scene change (`replay` prop) |
 | Letter/word entrances (SplitText, BlurText) | `app/src/bits/SplitText.jsx`, `BlurText.jsx`; team names, welcome title |
@@ -84,7 +83,7 @@ event laptop.
 e.g. remove StarBorder from the phone lock button and jury submit (plain gold/navy buttons), drop the welcome-screen
 glint loop (keep the single sweep on arrival), keep sparks only for the final score and the winner.
 
-**Effort:** 1–2 hours, mostly removals. Re-run `tests/e2e.py` afterwards; check the reveal still lands
+**Effort:** 1–2 hours, mostly removals. Re-run `tests/e2e.py` (with `jury_weight < 100`) afterwards; check the reveal still lands
 (`.final b` text) and the podium still rises.
 
 ---
@@ -114,7 +113,7 @@ Styles: `.ring-lg b` in `screen.css`.
 **Status:** left as is (optional idea).
 
 **What was observed.** PHG-TBI is the lead organiser, but its brand colours (green leaves, sky-teal figures,
-red cross) appear only inside its logo; the whole show is ACIES navy + gold.
+red cross) appear only inside its logo; the whole show uses the ACIES navy + champagne-gold palette (on `2nd-round`, the ACIES logo itself was removed from the on-screen credit rail while the palette tokens remain in `app/src/styles.css`).
 
 **What was proposed.** A very small touch of PHG-TBI green to tie the host brand to the big moments, e.g. a thin
 green rule or glow on the winner's podium block, or on the first row of the leaderboard. Keep it tiny: a large area

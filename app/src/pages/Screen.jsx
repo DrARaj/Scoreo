@@ -26,12 +26,13 @@ export default function Screen() {
   const [results] = usePoll(() => rpc('get_results'), 2000, 0, configured);
   useNow(250);
   const ev = state?.event, t = state?.team;
-  useEffect(() => applyBrand(ev), [ev?.color_primary, ev?.color_accent]);
+  useEffect(() => applyBrand(ev), [ev?.color_primary, ev?.color_accent, ev?.brand_rev]);
   const rt = t && results?.teams.find((x) => x.id === t.id);
   const url = usePublicBase();                    // internet address when available, so any phone can open it
   const QR = useMemo(() => qrSvg(url), [url]);
   useSecondBoundary(t?.closes_at); // re-render exactly when the countdown changes, so number, tick and lock land together
   const left = t ? secondsLeft(t.closes_at) : 0;
+  const juryOnly = ev?.jury_weight === 100; // round 2: no audience voting, so no QR, no audience figures
 
   // which scene the host wants; null = its data hasn't arrived yet (keep what's on screen)
   let want = state ? { key: 'idle', kind: 'idle' } : null;
@@ -89,25 +90,25 @@ export default function Screen() {
       {!reduced() && gpuOk && <Suspense fallback={null}><ShaderBg mood={mood} /></Suspense>}
       <div className="scr-scrim" />
       {shown?.kind === 'idle' && <img className="s-campus" src="brand/campus.webp" alt="" />}
-      {shown?.kind === 'idle' && <div className="s-credits"><Credits loop /></div>}
+      {shown?.kind === 'idle' && <div className="s-credits">{ev?.round_label && <p className="s-round"><i />{ev.round_label}<i /></p>}<Credits loop /></div>}
       <div className="scr-top">
         {/* partner credits stay up on every scene: a compact plate here, the full labelled rail on the welcome screen.
             No title beside it: the welcome screen carries the title, every other scene has its own heading. */}
         {/* voting, result, leaderboard and winners: every logo on one plate, the event title beside it */}
         {['voting', 'reveal', 'board', 'winners'].includes(shown?.kind)
           ? <div className="scr-brand"><Credits labels={false} replay={shown.key} />
-            <div className="scr-title"><strong>{ev?.title}</strong><span>{ev?.subtitle}</span></div></div>
+            <div className="scr-title"><strong>{ev?.title}</strong><span>{ev?.subtitle}</span>{ev?.round_label && <em>{ev.round_label}</em>}</div></div>
           : shown && shown.kind !== 'idle' && <div className="scr-brand"><Credits labels={false} replay={shown.key} /></div>}
         {/* small QR during the pitch; while voting it moves into the scene, large; none on the result or leaderboard.
             Always the same address. */}
-        {shown?.kind === 'pitch' && <div className="mini-qr">Scan to vote<i dangerouslySetInnerHTML={{ __html: QR }} /></div>}
+        {shown?.kind === 'pitch' && !juryOnly && <div className="mini-qr">Scan to vote<i dangerouslySetInnerHTML={{ __html: QR }} /></div>}
       </div>
       <main className="scr-stage" ref={stage} aria-live="polite">
-        {shown?.kind === 'idle' && <Idle ev={ev} url={url} QR={QR} />}
+        {shown?.kind === 'idle' && <Idle ev={ev} url={url} QR={QR} juryOnly={juryOnly} />}
         {shown?.kind === 'pitch' && team && <Pitch t={team} order={order} total={results?.teams.length} />}
-        {shown?.kind === 'voting' && team && <Voting t={team} left={left} judges={results?.jurors.length ?? 0} QR={QR} />}
-        {shown?.kind === 'reveal' && rteam && <Reveal t={rteam} weight={results.event.jury_weight} sound={reveal} />}
-        {shown?.kind === 'board' && results && <Board teams={results.teams} />}
+        {shown?.kind === 'voting' && team && <Voting t={team} left={left} judges={results?.jurors.length ?? 0} QR={QR} juryOnly={juryOnly} />}
+        {shown?.kind === 'reveal' && rteam && <Reveal t={rteam} weight={results.event.jury_weight} juryOnly={juryOnly} sound={reveal} />}
+        {shown?.kind === 'board' && results && <Board teams={results.teams} juryOnly={juryOnly} />}
         {shown?.kind === 'winners' && results && <Winners teams={results.teams} sound={podium} />}
       </main>
       {!isFs && <button className="btn" id="fs" onClick={toggleFs}>Full screen (F)</button>}
@@ -136,7 +137,7 @@ function toggleFs() {
   return document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 }
 
-function Idle({ ev, url, QR }) {
+function Idle({ ev, url, QR, juryOnly }) {
   const ref = useRef(null);
   useLayoutEffect(() => {
     if (reduced()) return;
@@ -150,12 +151,13 @@ function Idle({ ev, url, QR }) {
       <div>
         <SplitText text={ev.title} tag="h1" textAlign="left" splitType="words" delay={90} duration={0.9} from={{ opacity: 0, y: 60 }} />
         <p className="s-sub">{ev.subtitle}</p>
-        <p className="s-conclave">ACIES 2026 · 9th Annual Conclave · IIPH Gandhinagar</p>
-        <p className="s-theme">&ldquo;Advancing Health through Innovation, Equity and Resilience&rdquo;</p>
+        {/* welcome and theme lines: host page, "Event, branding and scoring"; an empty line is not shown */}
+        {ev.welcome_line && <p className="s-conclave">{ev.welcome_line}</p>}
+        {ev.theme_line && <p className="s-theme">&ldquo;{ev.theme_line}&rdquo;</p>}
         {/* after the winners the event is over: thank people, and no QR (there is nothing left to vote on) */}
         {ev.winners_shown && <p className="s-thanks">Thank you for joining us. Congratulations to every team.</p>}
       </div>
-      {!ev.winners_shown && <div className="s-qr">
+      {!ev.winners_shown && !juryOnly && <div className="s-qr">
         {/* the same gold-rimmed plate as the partner logos, two lights circling its rim; the call to action sits under it between gold rules */}
         <StarBorder as="div" className="qr-plate" color="#e6c083" thickness={3} radius={30} stars={2} glow={1} sparkle
           backgroundColor="linear-gradient(140deg, #f3dfb5, rgba(201,150,94,.55) 45%, #e6c083)">
@@ -179,7 +181,7 @@ function Pitch({ t, order, total }) {
   );
 }
 
-function Voting({ t, left, judges, QR }) {
+function Voting({ t, left, judges, QR, juryOnly }) {
   const avg = Math.round(t.avg_score * 10) / 10;
   const closed = left <= 0;
   const real = closed && t.avg_score != null; // the server sends the real average only after voting closes
@@ -190,12 +192,12 @@ function Voting({ t, left, judges, QR }) {
   // Each step finishes before the next one starts, so it moves smoothly instead of jerking back mid-slide.
   const [walk, setWalk] = useState(startWalk);
   useEffect(() => {
-    if (closed || reduced()) return;
+    if (closed || reduced() || juryOnly) return;
     let id, s = startWalk(); // fresh random start for every team, every time voting opens
     const step = () => { s = stepWalk(s); setWalk(s); id = setTimeout(step, s.ms); };
     step();
     return () => clearTimeout(id);
-  }, [closed]);
+  }, [closed, juryOnly]);
   const stampRef = useRef(null);
   const numRef = useRef(null);
   useLayoutEffect(() => {
@@ -207,16 +209,16 @@ function Voting({ t, left, judges, QR }) {
   return (
     <div className="s-vote">
       <div>
-        <p className="s-eyebrow">{closed ? 'Voting closed' : 'Score this pitch from 0 to 10'}</p>
+        <p className="s-eyebrow">{closed ? (juryOnly ? 'Scoring closed' : 'Voting closed') : juryOnly ? 'Jury scoring in progress' : 'Score this pitch from 0 to 10'}</p>
         <SplitText key={t.name} text={t.name} tag="h1" className="s-team" textAlign="left" delay={30} duration={0.6} />
-        <div className="bars">
+        {!juryOnly && <div className="bars">
           <div className="bar score"><span>Average</span><div className="trk">{/* while voting is open the bar drifts at random so nobody can read the real average and be swayed by it */}
             {real ? <div className="fill" style={{ width: avg * 10 + '%' }} />
               : <div className="fill" style={{ width: walk.w + '%', transition: `width ${walk.ms}ms ease-in-out` }} />}</div>
             <div className="val">{real ? <Live value={avg} /> : '?'}<small>out of 10</small></div></div>
-        </div>
-        <div className="counts">
-          <div><b><Live value={t.votes} /></b><span>audience votes</span></div>
+        </div>}
+        <div className="counts" style={juryOnly ? { marginTop: '5vmin' } : undefined}>
+          {!juryOnly && <div><b><Live value={t.votes} /></b><span>audience votes</span></div>}
           <div><b><Live value={t.jury_done} />/{judges}</b><span>judges scored</span></div>
         </div>
       </div>
@@ -230,7 +232,7 @@ function Voting({ t, left, judges, QR }) {
               <b ref={numRef}>{left}</b>
             </div>
             {/* big enough to scan from the back of the hall while voting is open */}
-            <figure className="vote-qr"><i dangerouslySetInnerHTML={{ __html: QR }} /><figcaption>Scan to vote</figcaption></figure>
+            {!juryOnly && <figure className="vote-qr"><i dangerouslySetInnerHTML={{ __html: QR }} /><figcaption>Scan to vote</figcaption></figure>}
           </div>}
     </div>
   );
@@ -240,7 +242,7 @@ const VERDICT_IN = 0.9;  // the three verdict figures rise in over 0.9 s (0.6 s 
 const LAND_AFTER = 1.2;  // then the final score lands, with the gold sparks and the final hit
 
 // KBC-style staged verdict: title, pause, bars, judges one by one, pause, final score + gold burst.
-function Reveal({ t, weight, sound }) {
+function Reveal({ t, weight, juryOnly, sound }) {
   const [phase, setPhase] = useState(0);
   const ref = useRef(null);
   const spark = useRef(null);
@@ -274,20 +276,20 @@ function Reveal({ t, weight, sound }) {
       <ClickSpark ref={spark} sparkColor={GOLD} sparkCount={22} sparkRadius={140} sparkSize={30} shape="star" duration={1100} glow={0.8}>
         <p className="s-eyebrow">The verdict</p>
         <h1 className="s-team">{t.name}</h1>
-        <div className="bars">
+        {!juryOnly && <div className="bars">
           <div className="bar score"><span>Audience</span><div className="trk"><div className="fill" data-w={t.audience_pct} style={{ transition: 'none' }} /></div>
             <div className="val">{t.votes
               ? <><CountUp to={t.audience_pct} duration={2.2} startWhen={phase >= 1} /><small>out of 100, from {t.votes} {t.votes === 1 ? 'vote' : 'votes'}</small></>
               : <small>No audience votes</small>}</div></div>
-        </div>
-        <div className="judges">
+        </div>}
+        <div className="judges" style={juryOnly ? { marginTop: '4vmin' } : undefined}>
           {t.jury.length ? t.jury.map((j) => (
             <div className="judge" key={j.juror}><span>{j.juror}</span>{j.institution && <small>{j.institution}</small>}<b><CountUp to={+j.total} duration={1} startWhen={phase >= 2} />/{+j.max_total}</b></div>
           )) : <p className="s-meta">No jury scores were submitted.</p>}
         </div>
-        <div className="verdict">
-          <div><span>Jury ({weight}%)</span><b><CountUp to={t.jury_pct} duration={1.2} startWhen={phase >= 3} /></b></div>
-          <div><span>Audience ({100 - weight}%)</span><b><CountUp to={t.audience_pct} duration={1.2} startWhen={phase >= 3} /></b></div>
+        <div className="verdict" style={juryOnly ? { gridTemplateColumns: '1fr' } : undefined}>
+          {!juryOnly && <div><span>Jury ({weight}%)</span><b><CountUp to={t.jury_pct} duration={1.2} startWhen={phase >= 3} /></b></div>}
+          {!juryOnly && <div><span>Audience ({100 - weight}%)</span><b><CountUp to={t.audience_pct} duration={1.2} startWhen={phase >= 3} /></b></div>}
           <div className="final"><span>Final score</span>
             <b><ShinyText color="#e6c083" shineColor="#ffffff" speed={2.4}><CountUp to={t.final} duration={reduced() ? 0.01 : VERDICT_IN + LAND_AFTER} startWhen={phase >= 3} /></ShinyText></b></div>
         </div>
@@ -297,7 +299,7 @@ function Reveal({ t, weight, sound }) {
 }
 
 // highest final first; a tie goes to the higher jury score
-function Board({ teams }) {
+function Board({ teams, juryOnly }) {
   const ranked = teams.filter((x) => x.revealed).sort((a, b) => b.final - a.final || b.jury_pct - a.jury_pct);
   const leftCount = teams.length - ranked.length;
   const ref = useRef(null);
@@ -307,6 +309,7 @@ function Board({ teams }) {
     }, ref);
     return () => ctx.revert();
   }, [ranked.map((x) => x.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cols = juryOnly ? { gridTemplateColumns: '9vmin 1fr 14vmin 18vmin' } : undefined;
   return (
     <div ref={ref} className="s-board" style={{ '--rows': Math.max(ranked.length, 6), '--rest': Math.max(ranked.length, 6) - 1 }}>
       <div className="board-title">
@@ -315,11 +318,11 @@ function Board({ teams }) {
       </div>
       {!ranked.length && <p className="s-empty">Each team appears here once its result is revealed.</p>}
       <ol className={'board' + (!leftCount && ranked.length ? ' final' : '')}>
-        <li className="head"><span>Rank</span><span>Team</span><span className="n">Jury</span><span className="n">Audience</span><span className="n">Final score</span></li>
+        <li className="head" style={cols}><span>Rank</span><span>Team</span><span className="n">Jury</span>{!juryOnly && <span className="n">Audience</span>}<span className="n">Final score</span></li>
         {ranked.map((x, i) => (
-          <li key={x.id} className={i === 0 ? 'first' : ''}>
+          <li key={x.id} className={i === 0 ? 'first' : ''} style={cols}>
             <span className="rank">{i + 1}</span><span className="name">{x.name}</span>
-            <span className="n">{fmt(x.jury_pct)}</span><span className="n">{fmt(x.audience_pct)}</span>
+            <span className="n">{fmt(x.jury_pct)}</span>{!juryOnly && <span className="n">{fmt(x.audience_pct)}</span>}
             <span className="n fin">{fmtFinal(x.final)}</span>
           </li>
         ))}

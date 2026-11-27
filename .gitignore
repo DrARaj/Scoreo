@@ -6,3 +6,13 @@ local-data/
 Archive/
 app/public/sound-lab/
 local/bin/
+
+# Rust / Cargo build outputs
+target/
+target_core/
+
+# Python caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+

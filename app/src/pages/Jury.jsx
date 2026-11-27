@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { gsap } from 'gsap';
 import Lenis from 'lenis';
-import { configured, rpc, usePoll } from '../lib/api.js';
+import { configured, rpc, usePoll, loadBranding } from '../lib/api.js';
 import { Masthead, Footer, toast, Live, useEnter, reduced } from '../ui.jsx';
 import SplitText from '../bits/SplitText.jsx';
 import StarBorder from '../bits/StarBorder.jsx';
@@ -18,6 +18,7 @@ export default function Jury() {
   const [review, setReview] = useState(false); // 18: the summary step before the final submit
   const lastCurrent = useRef();
   useEffect(() => { if (reduced()) return; const l = new Lenis({ autoRaf: true }); return () => l.destroy(); }, []);
+  useEffect(() => { loadBranding(data?.event?.brand_rev); }, [data?.event?.brand_rev]);
 
   // follow the stage: when the host moves on, or this judge has finished their team and another one is
   // open for scoring, jump to it (the stage's team first). Otherwise stay where the judge is.
@@ -35,8 +36,8 @@ export default function Jury() {
   const mode = !t ? 'none' : t.submitted ? 'done' : t.can_score ? 'form' : 'none';
   const stage = useEnter(mode + selected);
 
-  if (!configured) return <><Masthead title="Jury scoring" sub="ACIES 2026" /><main className="wrap"><div className="card"><h1>Not set up yet</h1></div></main></>;
-  if (err && !data) return <><Masthead title="Jury scoring" sub="ACIES 2026" /><main className="wrap"><div className="card"><h1>Link not recognised</h1><p>Use the personal QR card or link the organiser gave you.</p></div></main></>;
+  if (!configured) return <><Masthead title="Jury scoring" sub="" /><main className="wrap"><div className="card"><h1>Not set up yet</h1></div></main></>;
+  if (err && !data) return <><Masthead title="Jury scoring" sub="" /><main className="wrap"><div className="card"><h1>Link not recognised</h1><p>Use the personal QR card or link the organiser gave you.</p></div></main></>;
   if (!data) return <Masthead title="Jury scoring" sub="Connecting…" />;
 
   const max = data.criteria.reduce((s, c) => s + +c.max, 0);
@@ -63,7 +64,7 @@ export default function Jury() {
 
   return (
     <>
-      <Masthead title="Jury scoring" sub={data.juror} />
+      <Masthead title="Jury scoring" sub={data.juror} round={data.event?.round_label} />
       <main className="wrap">
         <div className="chips" role="group" aria-label="Choose a team to score">
           {scorable.map((x) => <button key={x.id} className={`chip ${x.submitted ? 'done' : ''}`} aria-pressed={x.id === selected} onClick={() => setSelected(x.id)}>{x.name}</button>)}
@@ -111,7 +112,7 @@ export default function Jury() {
           </section>
         </ClickSpark>
       </main>
-      <Footer />
+      <Footer text={data.event?.footer_line} />
     </>
   );
 }

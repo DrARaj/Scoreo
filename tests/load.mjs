@@ -1,6 +1,7 @@
 // Simulates N phones (default 400) polling and voting at once, then checks every vote was counted.
 // Creates a team called "Load test" and opens voting for it. Afterwards, in the host panel:
-// "Delete all votes", then delete the "Load test" team.
+// "Start new event" (type RESET to archive and clear votes), then delete the "Load test" team.
+// Prerequisite: jury_weight < 100 (at default 100, cast_vote rejects audience votes as jury-only).
 //   node tests/load.mjs <SUPABASE_URL> <KEY> <HOST_PASSWORD> [phones=400] [seconds=60]
 const [url, key, pass, phonesArg, secsArg] = process.argv.slice(2);
 if (!url || !key || !pass) { console.log('usage: node tests/load.mjs <url> <key> <host-password> [phones] [seconds]'); process.exit(1); }

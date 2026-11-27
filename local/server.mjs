@@ -24,12 +24,15 @@ const args = process.argv.slice(2);
 const opt = (name, def) => (args.includes('--' + name) ? args[args.indexOf('--' + name) + 1] : def);
 const flag = (name) => args.includes('--' + name);
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
+// writable working files (saved state, the projector's browser profile, cloudflared): the desktop app passes its own
+// folder with --home, because the installed program folder is read-only; default: this project folder
+const HOME = resolve(opt('home', ROOT));
 const port = +opt('port', 8787);
 const memory = flag('memory');
 const mode = memory ? 'memory' : flag('resume') ? 'resume' : 'fresh';
-const stateDir = resolve(opt('data', join(ROOT, 'local-data', 'snapshots'))); // crash-safe snapshots of the database
+const stateDir = resolve(opt('data', join(HOME, 'local-data', 'snapshots'))); // crash-safe snapshots of the database
 // versions before 2026-10-13 kept live database files here (only checked for the real server, never for tests' --data)
-const legacyDir = flag('data') || args.includes('--data') ? join(stateDir, '__no-legacy__') : join(ROOT, 'local-data', 'current');
+const legacyDir = flag('data') || args.includes('--data') ? join(stateDir, '__no-legacy__') : join(HOME, 'local-data', 'current');
 // Archives live outside the program folder, so deleting/replacing pitch-poll never takes them with it.
 const archiveDir = resolve(opt('archive', join(homedir(), 'Documents', 'Pitch Poll Archive')));
 const sessionFile = join(stateDir, '..', 'session-folder.txt');
@@ -99,7 +102,7 @@ const latestArchiveWithDb = () => existsSync(archiveDir)
 let db;
 let queue = Promise.resolve();
 function serial(fn) { const p = queue.then(fn, fn); queue = p.catch(() => {}); return p; }
-const READS = new Set(['get_state', 'get_results', 'admin_get_ballots', 'jury_get', 'admin_get', 'admin_list_archives', 'admin_get_archive', 'get_custom_sound', 'admin_export']);
+const READS = new Set(['get_state', 'get_results', 'admin_get_ballots', 'jury_get', 'admin_get', 'admin_list_archives', 'admin_get_archive', 'get_custom_sound', 'admin_export', 'get_branding', 'get_version']);
 let mirroring = false; // copying the online site (see "backup of the online site")
 function rpc(fn, a) {
   if (!/^[a-z_]+$/.test(fn)) return Promise.reject(new Error('bad function'));
@@ -269,6 +272,7 @@ async function stop() {
   process.exit(0);
 }
 for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(s, stop);
+process.parentPort?.on('message', (e) => { if (e.data === 'stop') stop(); }); // desktop app (desktop/main.cjs): save, then exit
 
 // ---------- internet address (Cloudflare quick tunnel) ----------
 // Phones on mobile data or another wifi can't reach the laptop's wifi address, so the laptop also gets a public
@@ -278,7 +282,7 @@ for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(s, stop)
 // the laptop, or when the tunnel dies or its address stops working (then the QR updates by itself, see tunnelTick).
 // Without internet: wifi address only.
 const CLOUDFLARED = { version: '2026.9.3', sha256: 'f096265ec2fcbe9bb6e2d64268db167ced3fcbb83d894bdb9e2fcdb26f2ea7e2' };
-const cloudflaredExe = join(ROOT, 'local', 'bin', 'cloudflared.exe');
+const cloudflaredExe = join(HOME, 'local', 'bin', 'cloudflared.exe');
 const tunnelOn = flag('tunnel') || (!memory && !flag('no-tunnel') && !args.includes('--data')); // tests: off unless --tunnel
 const TUNNEL_METRICS = `127.0.0.1:${20241 + (port - 8787)}`; // where the tunnel reports its address (one per port)
 let publicUrl = null;
@@ -355,7 +359,7 @@ const mirrorCfg = (() => { try { return readFileSync(join(ROOT, 'app', 'public',
 const mirrorUrl = opt('mirror-url', (/SUPABASE_URL:\s*'([^']+)'/.exec(mirrorCfg) || [])[1] || '');
 const mirrorKey = opt('mirror-key', (/SUPABASE_KEY:\s*'([^']+)'/.exec(mirrorCfg) || [])[1] || '');
 const clock = (t) => (t ? new Date(t).toLocaleTimeString('en-GB') : 'never');
-let mirrorPass = '', lastCopy = '', soundsSig = null, copiedAt = 0, downSince = 0, pulling = false, lastWarn = '';
+let mirrorPass = '', lastCopy = '', soundsSig = null, copiedAt = 0, downSince = 0, pulling = false, lastWarn = '', tookOverAt = 0;
 const warnOnce = (m) => { if (m !== lastWarn) say(m); lastWarn = m; };
 async function pullOnline(sounds) {
   const headers = { apikey: mirrorKey, 'Content-Type': 'application/json' };
@@ -403,6 +407,7 @@ async function mirrorTick() {
 }
 function takeOver(fn) {
   mirroring = false;
+  tookOverAt = Date.now();
   const note = `copy of the online site as of ${clock(copiedAt)}; first change here: ${fn}`;
   say(`\n  THE LAPTOP HAS TAKEN OVER (${note}).\n  It no longer copies the online site, so nothing done here is overwritten.`);
   serial(() => db.query(`select app.log('laptop_took_over', $1)`, [note])).catch((e) => console.error('log failed:', e.message));
@@ -506,6 +511,10 @@ async function handle(req, res) {
   if (url.pathname === '/public-url') { // the projector / host ask for the internet address for QR codes and links
     return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ url: publicUrl }));
   }
+  if (url.pathname === '/status' && isLocal(req.socket.remoteAddress)) { // the desktop app's status bar (this laptop only)
+    return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({
+      app: 'pitch-poll', mode, port, lanIp, publicUrl, sessionFolder, mirror: flag('mirror'), mirroring, copiedAt, downSince, tookOverAt }));
+  }
   if (url.pathname === '/config.js') {
     return res.writeHead(200, { 'Content-Type': 'text/javascript' })
       .end(`window.PP_CONFIG={SUPABASE_URL:location.origin,SUPABASE_KEY:'local'};`);
@@ -520,7 +529,7 @@ const base = `http://${lanIp || 'localhost'}:${port}/`;
 // The projector gets its own full-screen Edge window with autoplay allowed, so sound starts without anyone clicking.
 // A separate profile makes the setting apply even when Edge is already open for other things.
 function openProjector(url) {
-  const profile = join(ROOT, 'local-data', 'projector-browser');
+  const profile = join(HOME, 'local-data', 'projector-browser');
   exec(`start "" msedge --user-data-dir="${profile}" --autoplay-policy=no-user-gesture-required --no-first-run ` +
        `--no-default-browser-check --start-fullscreen --app="${url}"`);
 }
