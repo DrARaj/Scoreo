@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased] - `master` (2026-11-27)
 
+### Changed (desktop app 1.0.2)
+- **Online settings filled in:** a new install uses the event's own website and database (read from the bundled site's `config.js`); an empty field falls back to them.
+- **Host password never saved:** asked each time an online event starts, kept in memory only and forgotten when the event stops; a password saved by 1.0.0 or 1.0.1 is removed. The Setup card for saving it is gone.
+- **App updates:** checks the public download page at start and from Setup; **Install update** downloads the installer, checks its SHA-256 against the release and runs it. The portable copy opens the download page.
+- **Fix:** when the online site refused the host password during an event, typing the new one now restarts the backup (it used to answer "An event is already running").
+
 ### Security
 - **Host password guessing is throttled:** online, `app.require_host` takes one database-wide lock before comparing the password and pauses 1 s on a wrong one; on the laptop, `local/server.mjs` runs admin calls one at a time with the same 1 s pause. Either way about one guess a second, however many requests arrive at once. Votes and jury scores are not slowed. Test: `desktop/test/server.test.mjs`.
 

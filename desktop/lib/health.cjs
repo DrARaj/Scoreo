@@ -29,11 +29,11 @@ async function runHealth(cfg, pass, appSchema, fetchImpl = fetch) {
   add('Host password changed from change-me', d.result === 'unreachable' ? false : d.result === 'wrong',
     d.result === 'ok' ? 'still change-me: change it on the host page, "New event and archives"' : d.result === 'wrong' ? 'yes' : d.reason);
 
-  if (!pass) add('Laptop backup can connect', null, 'no saved password yet (asked when you start an online event)');
+  if (!pass) add('Laptop backup can connect', null, 'checked when you start an online event (the password is never saved)');
   else {
     const p = await checkPassword(cfg, pass, fetchImpl);
-    add('Laptop backup can connect', p.result === 'ok', p.result === 'ok' ? 'the saved host password works'
-      : p.result === 'wrong' ? 'the saved password was refused: save the current one under Setup' : p.reason);
+    add('Laptop backup can connect', p.result === 'ok', p.result === 'ok' ? 'the host password works'
+      : p.result === 'wrong' ? 'the host password was refused: it was changed on the host page' : p.reason);
   }
   return out;
 }

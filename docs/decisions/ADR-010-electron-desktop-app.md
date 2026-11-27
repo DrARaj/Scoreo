@@ -18,7 +18,7 @@ Ship a Windows desktop app built with **Electron 45.5** and **electron-builder 2
 2. **The server runs in a utility process.** `utilityProcess.fork` starts the same `local/server.mjs` the `.bat` files use, with `--home DIR` (writable working files in `%LOCALAPPDATA%\Pitch Poll`, because the install folder is read-only), `--port` and `--no-browser`. The app stops it by posting `'stop'`, which makes the server save and exit. If it dies, the app restarts it with `--resume`, never `--fresh`.
 3. **Event types:** Online event (Host and Big Screen for the online site, plus the 5 s laptop backup and the **Switch to this laptop** button, [ADR-005](ADR-005-active-passive-laptop-mirror-with-atomic-takeover.md)), and Offline event (New session or Resume).
 4. **Safety and help:** a Health check, Setup and handover steps, a QR code to run the host page from a phone, and Zoom sharing help.
-5. **The host password** is saved with Electron `safeStorage`, encrypted by Windows for that user.
+5. **The host password** is saved with Electron `safeStorage`, encrypted by Windows for that user. *Changed in 1.0.2 (owner, 2026-11-27): the password is never saved; it is asked each time an online event starts and kept in memory only.*
 6. **Output:** an installer (`Pitch Poll Setup 1.0.0.exe`) and a portable exe (`PitchPoll-portable-1.0.0.exe`). Neither is code-signed, so SmartScreen shows "More info, then Run anyway".
 7. **The website, the server and the database do not change.** The app bundles `dist/`, `local/server.mjs` and `supabase/schema.sql` (`desktop/scripts/stage.mjs`) and compares its schema version with the online one through `get_version()`.
 

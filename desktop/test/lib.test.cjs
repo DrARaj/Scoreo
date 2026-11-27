@@ -9,6 +9,8 @@ const outbox = require('../lib/outbox.cjs');
 const devbox = require('../lib/devbox.cjs');
 const { runHealth } = require('../lib/health.cjs');
 const { laptopArchives, onlineArchives } = require('../lib/archives.cjs');
+const update = require('../lib/update.cjs');
+const crypto = require('node:crypto');
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'pp-desk-'));
 
 test('the app\'s own scripts have no syntax errors (a broken start screen shows nothing at all)', () => {
@@ -57,22 +59,42 @@ test('urls are trimmed and checked', () => {
   assert.ok(!isWebUrl('a.supabase.co'));
 });
 
-test('settings: saved, reloaded, password only encrypted and never shown', () => {
-  const dir = tmp(), box = { encrypt: (p) => 'enc:' + [...p].reverse().join(''), decrypt: (b) => [...b.slice(4)].reverse().join('') };
-  let s = S.load(dir);
+test('settings: built-in site fills empty fields, own values kept, an old saved password is dropped', () => {
+  const dir = tmp(), builtIn = { siteUrl: 'https://site', supabaseUrl: 'https://db.supabase.co', supabaseKey: 'sb_publishable_x' };
+  let s = S.load(dir, builtIn);
   assert.match(s.installId, /^[0-9a-f-]{36}$/);
   assert.equal(s.sendToDeveloper, true);
-  s = S.setPassword({ ...s, siteUrl: 'https://x' }, 'secret-1', box);
-  S.save(dir, s);
-  const raw = fs.readFileSync(path.join(dir, 'settings.json'), 'utf8');
-  assert.ok(!raw.includes('secret-1'), 'no plain password on disk');
-  const back = S.load(dir);
+  assert.deepEqual([s.siteUrl, s.supabaseUrl, s.supabaseKey], [builtIn.siteUrl, builtIn.supabaseUrl, builtIn.supabaseKey], 'a new install is filled in');
+  S.save(dir, { ...s, siteUrl: 'https://other', supabaseUrl: '', passEnc: 'enc:old', passOk: false }); // as saved by 1.0.0/1.0.1
+  const back = S.load(dir, builtIn);
   assert.equal(back.installId, s.installId, 'install id is kept');
-  assert.equal(S.getPassword(back, box), 'secret-1');
-  const v = S.publicView(back);
-  assert.equal(v.hasPassword, true);
-  assert.ok(!('passEnc' in v) && !JSON.stringify(v).includes('enc:'));
-  assert.equal(S.getPassword({ passEnc: 'broken' }, { decrypt: () => { throw new Error('x'); } }), '', 'unreadable password = none');
+  assert.equal(back.siteUrl, 'https://other', 'a value the user typed is kept');
+  assert.equal(back.supabaseUrl, builtIn.supabaseUrl, 'an empty value gets the built-in one');
+  assert.ok(!('passEnc' in back) && !('passOk' in back), 'the old saved password is gone');
+  S.save(dir, back);
+  assert.ok(!fs.readFileSync(path.join(dir, 'settings.json'), 'utf8').includes('enc:old'), 'and is removed from disk');
+});
+
+test('update: version order, the right file for each copy, and a checksum that must match', async () => {
+  assert.equal(update.newer('1.0.10', '1.0.9'), true);
+  assert.equal(update.newer('1.0.2', '1.0.2'), false);
+  assert.equal(update.newer('1.0.1', '1.0.2'), false);
+  const body = Buffer.from('installer bytes'), sha = crypto.createHash('sha256').update(body).digest('hex');
+  const release = { tag_name: 'v1.0.3', html_url: 'https://page', assets: [
+    { name: 'PitchPoll-portable-1.0.3.exe', browser_download_url: 'https://dl/p', digest: 'sha256:' + sha },
+    { name: 'PitchPoll-Setup-1.0.3.exe', browser_download_url: 'https://dl/s', digest: 'sha256:' + sha }] };
+  const fake = async (url) => (url.includes('api.github.com')
+    ? { ok: true, json: async () => release } : { ok: true, arrayBuffer: async () => body });
+  const u = await update.latest('1.0.2', false, fake);
+  assert.deepEqual([u.version, u.newer, u.asset.name], ['1.0.3', true, 'PitchPoll-Setup-1.0.3.exe']);
+  assert.equal((await update.latest('1.0.2', true, fake)).asset.name, 'PitchPoll-portable-1.0.3.exe', 'portable copy gets the portable file');
+  assert.equal((await update.latest('1.0.3', false, fake)).newer, false);
+  const dir = tmp();
+  const f = await update.download(u.asset, dir, fake);
+  assert.equal(fs.readFileSync(f, 'utf8'), 'installer bytes');
+  await assert.rejects(update.download({ ...u.asset, sha256: '0'.repeat(64) }, tmp(), fake), /does not match/, 'a changed file is refused');
+  const noDigest = { ...release, assets: release.assets.map((a) => ({ ...a, digest: undefined })) };
+  assert.equal((await update.latest('1.0.2', false, async () => ({ ok: true, json: async () => noDigest }))).asset, null, 'no checksum, no install');
 });
 
 test('outbox: kept until delivered, stops at the first failure, capped', async () => {

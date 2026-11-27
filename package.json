@@ -8,7 +8,7 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "node --test tests/db.test.mjs tests/walk.test.mjs",
+    "test": "node --test tests/db.test.mjs tests/walk.test.mjs tests/deps.test.mjs",
     "dev": "node local/server.mjs --memory",
     "build": "vite build",
     "dev:ui": "vite",

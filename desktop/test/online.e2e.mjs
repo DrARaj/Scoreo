@@ -4,7 +4,7 @@
 // everything copied. node test/online.e2e.mjs   (PP_EXE=... to test a packaged build)
 import { _electron as electron } from '@playwright/test';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,9 +32,10 @@ const team = await rpc(ONLINE, 'admin_save_team', { _pass: 'change-me', _id: nul
 await rpc(ONLINE, 'admin_open_voting', { _pass: 'change-me', _team: team, _seconds: 300 });
 await rpc(ONLINE, 'cast_vote', { _team: team, _device: crypto.randomUUID(), _score: 9 });
 
+const home = mkdtempSync(join(tmpdir(), 'pp-online-'));
 const exe = process.env.PP_EXE || createRequire(import.meta.url)('electron');
 const app = await electron.launch({ executablePath: exe, args: process.env.PP_EXE ? [] : [desk], cwd: desk,
-  env: { ...process.env, PP_HOME: mkdtempSync(join(tmpdir(), 'pp-online-')), PP_PORT: String(LAPTOP) } });
+  env: { ...process.env, PP_HOME: home, PP_PORT: String(LAPTOP) } });
 const find = (part) => until(() => app.windows().find((w) => w.url().includes(part)), 60000, 'window ' + part);
 try {
   const start = await app.firstWindow();
@@ -93,7 +94,8 @@ try {
   await start.click('#stop');
   await start.waitForSelector('#idle:not([hidden])', { timeout: 30000 });
   await start.click('nav [data-tab=setup]');
-  assert.match(await start.textContent('#pass-state'), /saved/, 'the password stays saved for next time');
+  assert.equal(await start.locator('input[type=password]:visible').count(), 0, 'Setup has no place to save the password');
+  assert.ok(!readFileSync(join(home, 'settings.json'), 'utf8').includes('passEnc'), 'the password is never written to disk');
   console.log('ONLINE E2E PASSED');
 } finally {
   online.kill();

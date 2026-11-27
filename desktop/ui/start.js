@@ -24,7 +24,6 @@ async function refresh() {
   $('#ver').textContent = 'version ' + st.version + (st.portable ? ' (portable)' : '');
   const s = st.settings;
   for (const k of ['siteUrl', 'supabaseUrl', 'supabaseKey']) $('#online [name=' + k + ']').value = s[k] || '';
-  $('#pass-state').textContent = s.hasPassword ? (s.passOk ? 'A host password is saved on this laptop.' : 'The saved password was refused by the online site: save the current one.') : 'No password saved yet. It is asked when you start an online event.';
   const sel = $('#display'); sel.textContent = '';
   sel.append(el('option', { value: '', textContent: 'Automatic (the projector if one is connected)' }));
   for (const d of st.displays) sel.append(el('option', { value: d.id, textContent: d.label }));
@@ -145,14 +144,28 @@ $('#online').onsubmit = async (e) => {
   const r = await call('save-settings', { siteUrl: f.get('siteUrl'), supabaseUrl: f.get('supabaseUrl'), supabaseKey: f.get('supabaseKey') });
   if (r && r.ok) { clearNotes(); note('Online settings saved.', 'ok'); refresh(); }
 };
-$('#pass').onsubmit = async (e) => {
-  e.preventDefault();
-  const p = e.target.pass.value;
-  if (!p) return;
-  const r = await call('save-password', p);
-  if (r && r.ok) { e.target.pass.value = ''; clearNotes(); note('Host password saved (encrypted).', 'ok'); refresh(); }
+// ---------- updates ----------
+function showUpdate(u) {
+  const has = !!(u && u.newer);
+  $('#update-bar').hidden = !has;
+  $('#upd-install').hidden = !has;
+  if (has) $('#update-text').textContent = 'Pitch Poll ' + u.version + ' is available (you have ' + st.version + ').';
+  $('#upd-state').textContent = has ? 'Version ' + u.version + ' is available.' : 'You have the newest version (' + st.version + ').';
+}
+async function installUpdate() {
+  if (!confirm('Download and install the new version?\n\nPitch Poll closes and the installer opens. Your settings and archives stay.')) return;
+  clearNotes(); note('Downloading the update (about 130 MB)…', 'warn');
+  const r = await call('install-update');
+  if (r && r.opened) { clearNotes(); note('The download page opened in your browser: download the new version there.', 'ok'); }
+}
+window.pp.on('update', showUpdate);
+$('#upd-check').onclick = async () => {
+  $('#upd-state').textContent = 'Checking…';
+  const u = await window.pp.call('check-update').catch(() => null);
+  if (u && !u.error) showUpdate(u); else $('#upd-state').textContent = 'Could not check for updates (no internet?).';
 };
-$('#forget').onclick = async () => { await call('forget-password'); refresh(); };
+$('#upd-install').onclick = installUpdate;
+$('#update-go').onclick = installUpdate;
 $('#display').onchange = (e) => call('save-settings', { projectorDisplay: e.target.value === '' ? null : e.target.value });
 $('#open-archive').onclick = () => call('open-archive-folder');
 $('#to-dev').onchange = async (e) => { await call('save-settings', { sendToDeveloper: e.target.checked }); refresh(); };
@@ -173,7 +186,7 @@ const STEPS = [
     links: [['Netlify', 'https://app.netlify.com'], ['How site transfer works', 'https://docs.netlify.com/manage/projects/transfer-project/']], check: 'site' },
   { t: 'GitHub schema update', p: ['The GitHub Action "Supabase schema" uses the repository secret SUPABASE_DB_URL. The transfer does not change it. If the college ever resets the database password, update that secret (GitHub → Settings → Secrets and variables → Actions).'], check: 'version' },
   { t: 'Developer access', p: ['Keep the developer\'s accounts as members of the college Supabase organisation and Netlify team (Developer role is enough), for support. This app also sends reports and archive copies to the developer (see "Reports to the developer" above).'] },
-  { t: 'Host password and final check', p: ['Change the host password on the host page ("New event and archives"), save it here under "Host password", then run the Health check.'], check: 'password' },
+  { t: 'Host password and final check', p: ['Change the host password on the host page ("New event and archives"), then run the Health check. The app never saves the password: it asks for it each time an online event starts.'], check: 'password' },
 ];
 const ol = $('#steps');
 for (const s of STEPS) {
@@ -190,4 +203,4 @@ for (const s of STEPS) {
   li.append(row); ol.append(li);
 }
 
-refresh();
+refresh().then(() => $('#upd-check').onclick());

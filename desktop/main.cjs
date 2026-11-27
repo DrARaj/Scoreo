@@ -2,8 +2,9 @@
 // Pitch Poll desktop app (docs/desktop-app.md). One program runs an event: it starts the laptop server
 // (local/server.mjs, the same tested voting logic) in Electron's own background process, opens the Host and Big
 // Screen windows, keeps the laptop backup of an online event running, and checks that everything is ready.
-const { app, BrowserWindow, ipcMain, screen, shell, safeStorage, utilityProcess, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, shell, utilityProcess, dialog } = require('electron');
 const path = require('node:path'), fs = require('node:fs'), net = require('node:net'), os = require('node:os');
+const { spawn } = require('node:child_process');
 const { homeDir, schemaVersion, compareVersions, pickProjector, trimUrl, isWebUrl, phoneHostLink } = require('./lib/util.cjs');
 const qrcode = require('qrcode-generator');
 const S = require('./lib/settings.cjs');
@@ -12,6 +13,7 @@ const { runHealth } = require('./lib/health.cjs');
 const outbox = require('./lib/outbox.cjs');
 const devbox = require('./lib/devbox.cjs');
 const { laptopArchives, onlineArchives } = require('./lib/archives.cjs');
+const update = require('./lib/update.cjs');
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required'); // projector sounds start without a click
 // Electron's own browser data lives in this copy's folder too (the portable leaves nothing in AppData), so one copy
@@ -29,8 +31,17 @@ const OUTBOX = path.join(HOME, 'outbox');
 const ARCHIVE_DIR = path.join(os.homedir(), 'Documents', 'Pitch Poll Archive'); // where local/server.mjs keeps archives
 const LOCAL = 'http://localhost:' + PORT + '/';
 const DEVBOX = (() => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'dev-dropbox.json'), 'utf8')); } catch { return {}; } })();
-const box = { encrypt: (p) => safeStorage.encryptString(p).toString('base64'),
-              decrypt: (b) => safeStorage.decryptString(Buffer.from(b, 'base64')) };
+const PORTABLE = !!process.env.PORTABLE_EXECUTABLE_DIR;
+// The online site this app was built for: the website, and the database address and key from the bundled site's
+// config.js. Used for any online setting left empty, so a new install is ready without typing anything.
+const BUILT_IN = (() => {
+  try {
+    const c = fs.readFileSync(path.join(BUNDLE, 'dist', 'config.js'), 'utf8');
+    const get = (k) => (c.match(new RegExp(k + ":\\s*'([^']+)'")) || [])[1] || '';
+    return { siteUrl: 'https://phic2026-vote.netlify.app', supabaseUrl: get('SUPABASE_URL'), supabaseKey: get('SUPABASE_KEY') };
+  } catch { return {}; }
+})();
+let hostPass = ''; // the online host password: asked when an online event starts, kept in memory only, never saved
 
 let settings, startWin = null, hostWin = null, screenWin = null;
 let server = null, serverWanted = null;   // the background server, and how it should be running (null: stopped)
@@ -69,8 +80,8 @@ async function collectArchives() {
   };
   try { queue('laptop:' + settings.installId, laptopArchives(ARCHIVE_DIR, settings.sentArchives, server && status && status.sessionFolder)); }
   catch (e) { report('error', { where: 'laptop archives', message: e.message }); }
-  const cfg = onlineCfg(), pass = S.getPassword(settings, box);
-  if (cfg && pass && settings.passOk) {
+  const cfg = onlineCfg(), pass = hostPass;
+  if (cfg && pass) {
     try { queue(cfg.supabaseUrl, await onlineArchives(cfg, pass, settings.sentArchives)); } catch {} // offline: next time
   }
   flushSoon();
@@ -98,8 +109,9 @@ function startServer(spec) {
     if (server === child) server = null;
     if (serverWanted !== spec || quitting) return;                    // stopped on purpose
     if (code === 1 && spec.args.includes('--mirror')) {             // the online site refused the host password
-      serverWanted = null; settings.passOk = false; saveSettings();
-      send('ask-password', 'The online site refused the saved host password (it was changed on the host page). ' +
+      serverWanted = null; hostPass = ''; event = null; closeWindows(); // a clean start once the new password is typed
+      send('status', { event: null, server: null });
+      send('ask-password', 'The online site refused the host password (it was changed on the host page). ' +
         'Type the current host password to start the laptop backup.');
       return;
     }
@@ -189,12 +201,12 @@ async function startOnline(newPass) {
   const cfg = onlineCfg();
   if (!cfg) return { error: 'Fill in the online settings under Setup first.' };
   if (event) return { error: 'An event is already running. Stop it first.' };
-  if (newPass) { settings = S.setPassword(settings, newPass, box); saveSettings(); }
-  const pass = S.getPassword(settings, box);
-  if (!pass || !settings.passOk) return { needPassword: 'Type the host password of the online site. It is saved on this laptop, encrypted by Windows, so you are not asked again.' };
+  if (newPass) hostPass = newPass;
+  if (!hostPass) return { needPassword: 'Type the host password of the online site. It is never saved: you type it each time you start an online event.' };
+  const pass = hostPass;
   const chk = await checkPassword(cfg, pass);
   if (chk.result === 'wrong') {
-    settings.passOk = false; saveSettings();
+    hostPass = '';
     return { needPassword: 'The online site refused that password. Type the current host password.' };
   }
   if (await portInUse()) return { error: BUSY };
@@ -239,14 +251,14 @@ async function stopEvent() {
   event = null; status = null;
   send('status', { event: null, server: null });
   report('event_stop', { kind: was.kind, minutes: Math.round((Date.now() - was.startedAt) / 60000), took_over: !!lastTookOver });
-  collectArchives();
+  collectArchives().finally(() => { if (!event) hostPass = ''; }); // forget the password once this event's archives are read
   return { ok: true };
 }
 
 // ---------- start screen ----------
 function state() {
   return {
-    version: APP_VERSION, schema: APP_SCHEMA, home: HOME, archiveDir: ARCHIVE_DIR, portable: !!process.env.PORTABLE_EXECUTABLE_DIR,
+    version: APP_VERSION, schema: APP_SCHEMA, home: HOME, archiveDir: ARCHIVE_DIR, portable: PORTABLE,
     settings: S.publicView(settings), event, devboxConfigured: devbox.configured(DEVBOX), pending: outbox.list(OUTBOX).length,
     displays: screen.getAllDisplays().map((d, i) => ({ id: d.id, label: 'Display ' + (i + 1) + ' (' + d.size.width + 'x' + d.size.height + ')' +
       (d.id === screen.getPrimaryDisplay().id ? ', main' : '') })),
@@ -268,28 +280,18 @@ const handlers = {
     settings = next; saveSettings();
     return { ok: true, state: state() };
   },
-  'save-password': async (pass) => {
-    const cfg = onlineCfg();
-    if (cfg) {
-      const c = await checkPassword(cfg, pass);
-      if (c.result === 'wrong') return { error: 'The online site refused that password.' };
-    }
-    settings = S.setPassword(settings, pass, box); saveSettings();
-    return { ok: true, state: state() };
-  },
-  'forget-password': () => { settings = S.setPassword(settings, '', box); saveSettings(); return { ok: true, state: state() }; },
   'start-online': (pass) => startOnline(pass),
   'start-offline': (mode) => startOffline(mode),
   'switch-to-laptop': () => switchToLaptop(),
   'stop-event': () => stopEvent(),
   'show-windows': () => { if (event) openWindows(base()); return { ok: !!event }; },
   health: async () => {
-    const results = await runHealth(onlineCfg() || settings, S.getPassword(settings, box), APP_SCHEMA);
+    const results = await runHealth(onlineCfg() || settings, hostPass, APP_SCHEMA);
     report('health_check', { results: results.map((r) => ({ name: r.name, ok: r.ok })) });
     return results;
   },
   'check-step': async (what) => { // handover guide: one check at a time
-    const all = await runHealth(onlineCfg() || settings, S.getPassword(settings, box), APP_SCHEMA);
+    const all = await runHealth(onlineCfg() || settings, hostPass, APP_SCHEMA);
     const want = { site: 'Website is live', db: 'Database is reachable', version: 'App and online database are the same version',
       password: 'Host password changed from change-me', backup: 'Laptop backup can connect' }[what];
     return all.find((r) => r.name === want) || all[0];
@@ -302,6 +304,18 @@ const handlers = {
   },
   'open-archive-folder': () => { fs.mkdirSync(ARCHIVE_DIR, { recursive: true }); return shell.openPath(ARCHIVE_DIR); },
   'open-link': (u) => { if (/^https:\/\//.test(String(u))) shell.openExternal(String(u)); return true; },
+  'check-update': () => update.latest(APP_VERSION, PORTABLE),
+  'install-update': async () => {
+    if (event) return { error: 'Stop the event first, then update.' };
+    const u = await update.latest(APP_VERSION, PORTABLE);
+    if (!u.newer) return { error: 'This is already the newest version (' + APP_VERSION + ').' };
+    // the portable copy cannot replace itself: its download page opens instead
+    if (PORTABLE || !u.asset) { shell.openExternal(u.page); return { ok: true, opened: true }; }
+    const file = await update.download(u.asset, path.join(HOME, 'updates'));
+    spawn(file, [], { detached: true, stdio: 'ignore' }).unref(); // the installer; Pitch Poll closes so it can replace it
+    quit();
+    return { ok: true };
+  },
   'send-now': async () => { await collectArchives(); return { sent: await flushNow(), pending: outbox.list(OUTBOX).length }; },
 };
 for (const [name, fn] of Object.entries(handlers)) {
@@ -342,10 +356,11 @@ app.on('window-all-closed', () => {}); // the start window decides when the app 
 process.on('uncaughtException', (e) => { try { report('error', { where: 'main', message: e.message, stack: String(e.stack).slice(0, 4000) }); } catch {} });
 app.whenReady().then(() => {
   fs.mkdirSync(HOME, { recursive: true });
-  settings = S.load(HOME);
+  settings = S.load(HOME, BUILT_IN);
   saveSettings();
   createStartWindow();
   report('app_start', { windows: os.release(), portable: !!process.env.PORTABLE_EXECUTABLE_DIR, displays: screen.getAllDisplays().length, schema: APP_SCHEMA });
   setTimeout(collectArchives, 20000);                // archives left from earlier events
+  setTimeout(async () => { try { const u = await update.latest(APP_VERSION, PORTABLE); if (u.newer) send('update', u); } catch {} }, 5000);
   setInterval(() => flushNow(), 5 * 60 * 1000);
 });

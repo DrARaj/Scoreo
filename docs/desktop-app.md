@@ -50,8 +50,15 @@ second device.
 **Health check**: run it the day before. It checks that the website is live, the database answers, the app and the
 online database are the same version, the host password is no longer `change-me`, and the laptop backup can log in.
 
-**Setup and handover**: the online website address, the database address and publishable key, the saved host
-password (Forget), the big-screen display, the archive folder, reports to the developer, and the handover steps.
+**Setup and handover**: the online website address, the database address and publishable key (filled in with the
+event's own site from version 1.0.2), app updates, the big-screen display, the archive folder, reports to the
+developer, and the handover steps. The host password is never saved: the app asks for it each time an online event
+starts and forgets it when the event stops.
+
+**Updates** (from 1.0.2): the app checks the download page (https://github.com/DrARaj/pitch-poll-app/releases/latest)
+when it opens and shows **Install update** when a newer version is out. The installer is checked against the
+SHA-256 listed on the release before it runs; the portable copy opens the download page instead. Versions 1.0.0 and
+1.0.1 have no update check: install 1.0.2 once by hand.
 
 ## Where things are kept
 
@@ -75,7 +82,7 @@ To support this free app, it sends the developer (Dr Ankit Raj), to a database i
 - **Usage reports**: app version, start and stop, online or offline event, health-check results, takeovers, crashes
   and error messages, and a random install id per laptop. No votes, no names.
 - **A copy of each event archive**: standings, every vote and score, judges' names, the host log with times. Phones are
-  anonymous codes. Online archives are read with the saved host password; laptop archives from the archive folder.
+  anonymous codes. Online archives are read with the host password typed for that event; laptop archives from the archive folder.
   Each archive is sent once (a resumed laptop session again).
 
 The start screen says so on every page, and **Setup → Reports to the developer** switches it off (nothing is sent while

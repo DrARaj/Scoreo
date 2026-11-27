@@ -17,6 +17,7 @@
 </header>
 
 <main>
+  <div id="update-bar" class="status warn row between" hidden><span id="update-text"></span><button id="update-go" class="btn">Install update</button></div>
   <div id="notes"></div><!-- messages show above every tab -->
   <section id="tab-event">
     <div id="idle" class="cards">
@@ -87,13 +88,14 @@
       <label>Database address (Supabase → Project settings → API → Project URL)<input name="supabaseUrl" placeholder="https://xxxx.supabase.co"></label>
       <label>Database publishable key (never the secret key)<input name="supabaseKey" placeholder="sb_publishable_…"></label>
       <button class="btn">Save</button>
+      <p class="muted small">Filled in with the event's own site. Change these only if the college moves to another site.
+        The host password is never saved: it is asked each time you start an online event.</p>
     </form>
     <div class="card">
-      <h2>Host password (online site)</h2>
-      <p id="pass-state" class="muted"></p>
-      <form id="pass" class="row"><input type="password" name="pass" placeholder="Host password" autocomplete="off"><button class="btn">Save password</button>
-        <button type="button" id="forget" class="btn ghost">Forget</button></form>
-      <p class="muted small">Saved encrypted by Windows for this Windows user. Used only to keep the laptop backup copy of an online event.</p>
+      <h2>App updates</h2>
+      <p id="upd-state" class="muted">Checking…</p>
+      <div class="row"><button id="upd-check" class="btn ghost">Check for updates</button><button id="upd-install" class="btn" hidden>Install update</button></div>
+      <p class="muted small">Updates come from the Pitch Poll download page. Your settings and archives stay.</p>
     </div>
     <div class="card">
       <h2>Big screen</h2>

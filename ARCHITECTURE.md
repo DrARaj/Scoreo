@@ -46,7 +46,7 @@ The organisers do not start `local/server.mjs` by hand. The Electron app ([ADR-0
 |  - start window (desktop/ui): Event / Health check / Setup and handover  |
 |  - Host window + Big Screen window (load the online site, or the laptop) |
 |  - status bar: polls GET /status every few seconds                       |
-|  - host password saved with safeStorage; reports outbox (ADR-011)        |
+|  - host password asked per event, never saved; reports outbox (ADR-011)  |
 +---------------------+----------------------------------------------------+
                       | utilityProcess.fork(local/server.mjs               |
                       |   --home DIR --port N --no-browser [--mirror ...]) |

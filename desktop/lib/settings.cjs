@@ -1,21 +1,23 @@
 'use strict';
-// The app's settings file (<home>/settings.json). The online host password is stored only encrypted by Windows
-// for this Windows user (Electron safeStorage), never in plain text; `box` = { encrypt, decrypt }.
+// The app's settings file (<home>/settings.json). The host password is never saved: the app asks for it each time
+// an online event starts and keeps it in memory only (main.cjs).
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 
 const DEFAULTS = {
-  siteUrl: '', supabaseUrl: '', supabaseKey: '', // the online site (college Netlify) and its database (Supabase)
-  passEnc: '', passOk: true,                     // encrypted host password; false once the online site refused it
+  siteUrl: '', supabaseUrl: '', supabaseKey: '', // the online site and its database; empty = the built-in ones
   sendToDeveloper: true,                         // usage reports and archive copies to the developer (see Setup)
   projectorDisplay: null,                        // display id chosen for the big screen
   installId: '',                                 // random, tells the developer's reports apart per laptop
   sentArchives: [],                              // archive copies already queued for the developer
 };
 
-function load(dir) {
+// builtIn: the addresses this app was built with (main.cjs), used for any online setting left empty
+function load(dir, builtIn = {}) {
   let s = {};
   try { s = JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')); } catch {}
   s = { ...DEFAULTS, ...s };
+  for (const k of ['siteUrl', 'supabaseUrl', 'supabaseKey']) if (!s[k] && builtIn[k]) s[k] = builtIn[k];
+  delete s.passEnc; delete s.passOk; // versions before 1.0.2 saved the host password: dropped on the next save
   if (!s.installId) s.installId = crypto.randomUUID();
   return s;
 }
@@ -27,9 +29,7 @@ function save(dir, s) {
   fs.renameSync(tmp, f); // complete or not at all
 }
 
-const setPassword = (s, pass, box) => ({ ...s, passEnc: pass ? box.encrypt(pass) : '', passOk: true });
-function getPassword(s, box) { try { return s.passEnc ? box.decrypt(s.passEnc) : ''; } catch { return ''; } }
-// What the start screen may see: never the password, encrypted or not.
-const publicView = (s) => { const { passEnc, sentArchives, ...rest } = s; return { ...rest, hasPassword: !!passEnc }; };
+// What the start screen may see.
+const publicView = (s) => { const { sentArchives, ...rest } = s; return rest; };
 
-module.exports = { DEFAULTS, load, save, setPassword, getPassword, publicView };
+module.exports = { DEFAULTS, load, save, publicView };
