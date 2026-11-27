@@ -1,5 +1,5 @@
 {
   "_comment": "The developer's drop box (docs/desktop-app.md, 'Developer drop box'). Fill in after creating the Supabase project: its URL and its publishable (anon) key. The key can only ADD rows (desktop/devbox.sql).",
-  "url": "",
-  "key": ""
+  "url": "https://amuumfbvjrjoptonmgja.supabase.co",
+  "key": "sb_publishable_I-11UhANkw3Hxvey9yySPQ_5GVcBFeZ"
 }
