@@ -1,7 +1,7 @@
 {
   "name": "pitch-poll-desktop",
   "productName": "Pitch Poll",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Pitch Poll desktop app: runs the host panel, the big screen and the laptop backup in one program.",
   "author": "Dr Ankit Raj",
   "license": "UNLICENSED",
@@ -11,7 +11,7 @@
     "stage": "node scripts/stage.mjs",
     "start": "npm run stage && electron .",
     "test": "node --test test/",
-    "e2e": "npm run stage && node test/app.e2e.mjs && node test/online.e2e.mjs",
+    "e2e": "npm run stage && node test/app.e2e.mjs && node test/online.e2e.mjs && node test/send.e2e.mjs",
     "dist": "npm run stage && electron-builder --win nsis portable"
   },
   "dependencies": {

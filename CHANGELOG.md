@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased] - `master` (2026-11-27)
 
+### Fixed (desktop app 1.0.3)
+- **Reports never get stuck:** an item the drop box refuses for good (HTTP 4xx other than 408/429) moves to `outbox/rejected/` and the rest are still sent; before, one refused item stopped every later report. Tested end to end with the real drop box (`desktop/test/send.e2e.mjs`: Send now → "N sent, 0 waiting", outbox empty).
+
 ### Changed (desktop app 1.0.2)
 - **Online settings filled in:** a new install uses the event's own website and database (read from the bundled site's `config.js`); an empty field falls back to them.
 - **Host password never saved:** asked each time an online event starts, kept in memory only and forgotten when the event stops; a password saved by 1.0.0 or 1.0.1 is removed. The Setup card for saving it is gone.

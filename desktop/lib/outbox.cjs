@@ -15,14 +15,17 @@ function enqueue(dir, item) {
   for (const old of all.slice(0, Math.max(0, all.length - MAX))) fs.rmSync(path.join(dir, old), { force: true });
 }
 
-// send(item) resolves true when delivered (or already there). Stops at the first failure; tried again later.
+// send(item) resolves true when delivered (or already there), 'rejected' when the drop box refuses it for good (the
+// file moves to rejected/, kept for a look, and the next items still go), false otherwise: stops, tried again later.
 async function flush(dir, send) {
   let sent = 0;
   for (const f of list(dir)) {
     const p = path.join(dir, f);
     let item;
     try { item = JSON.parse(fs.readFileSync(p, 'utf8')); } catch { fs.rmSync(p, { force: true }); continue; } // unreadable
-    if (!(await send(item).catch(() => false))) break;
+    const r = await send(item).catch(() => false);
+    if (r === 'rejected') { fs.mkdirSync(path.join(dir, 'rejected'), { recursive: true }); fs.renameSync(p, path.join(dir, 'rejected', f)); continue; }
+    if (!r) break;
     fs.rmSync(p, { force: true });
     sent++;
   }

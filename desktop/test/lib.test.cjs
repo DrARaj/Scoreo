@@ -97,6 +97,29 @@ test('update: version order, the right file for each copy, and a checksum that m
   assert.equal((await update.latest('1.0.2', false, async () => ({ ok: true, json: async () => noDigest }))).asset, null, 'no checksum, no install');
 });
 
+test('outbox: an item the drop box refuses for good is set aside, and the ones after it are still sent', async () => {
+  const dir = tmp();
+  outbox.enqueue(dir, { table: 'pp_reports', row: { kind: 'too-big' } });
+  await new Promise((r) => setTimeout(r, 5));
+  outbox.enqueue(dir, { table: 'pp_reports', row: { kind: 'app_start' } });
+  const got = [];
+  const sent = await outbox.flush(dir, async (item) => (item.row.kind === 'too-big' ? 'rejected' : (got.push(item.row.kind), true)));
+  assert.equal(sent, 1);
+  assert.deepEqual(got, ['app_start'], 'the good item after the refused one was delivered');
+  assert.deepEqual(outbox.list(dir), [], 'nothing left waiting');
+  assert.equal(fs.readdirSync(path.join(dir, 'rejected')).length, 1, 'the refused item is kept aside, not lost');
+});
+
+test('devbox: a permanent refusal (4xx) is "rejected"; a busy or failing server is tried again later', async () => {
+  const box = { url: 'https://d.supabase.co', key: 'sb_publishable_x' };
+  const answer = (status) => async () => ({ ok: status < 300, status });
+  assert.equal(await devbox.send(box, { table: 'pp_reports', row: {} }, answer(201)), true);
+  assert.equal(await devbox.send(box, { table: 'pp_archives', row: {} }, answer(409)), true, 'already there');
+  assert.equal(await devbox.send(box, { table: 'pp_reports', row: {} }, answer(400)), 'rejected');
+  assert.equal(await devbox.send(box, { table: 'pp_reports', row: {} }, answer(413)), 'rejected');
+  for (const s of [408, 429, 500, 503]) assert.equal(await devbox.send(box, { table: 'pp_reports', row: {} }, answer(s)), false, s + ': later');
+});
+
 test('outbox: kept until delivered, stops at the first failure, capped', async () => {
   const dir = tmp();
   outbox.enqueue(dir, { n: 1 }); outbox.enqueue(dir, { n: 2 }); outbox.enqueue(dir, { n: 3 });
