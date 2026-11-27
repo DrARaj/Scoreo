@@ -34,7 +34,7 @@ Runs **online** (Netlify + Supabase, recommended for large crowds), **on a Windo
 ## Quick start
 
 - **Running an event for the first time (student team)?** Follow the runbook: [docs/howto-run-a-new-event.md](docs/howto-run-a-new-event.md). It works for any new round, stage or year.
-- **Desktop app (recommended on the day):** install `Pitch Poll Setup 1.0.0.exe` and follow [docs/desktop-app.md](docs/desktop-app.md). It starts the host page, the big screen and the laptop backup, and has a health check and a handover guide.
+- **Desktop app (recommended on the day):** install `Pitch Poll Setup 1.0.1.exe` and follow [docs/desktop-app.md](docs/desktop-app.md). It starts the host page, the big screen and the laptop backup, and has a health check and a handover guide.
 - **New to running a local event?** Start with the step-by-step tutorial: [docs/tutorials/first-local-event.md](docs/tutorials/first-local-event.md).
 - **Round 2 setup (old, separate project):** [docs/round-2.md](docs/round-2.md). It is kept as history until the go-live merge.
 - **Online** (about 20 minutes, once): follow [docs/online-setup.md](docs/online-setup.md).

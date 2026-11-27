@@ -78,7 +78,7 @@ The server stops cleanly (saves, then exits) on Ctrl+C, when its window closes, 
 
 ## Desktop app
 
-The Electron app in `desktop/` runs the host window, the big screen and the laptop backup together, with no command line. It starts `local/server.mjs` itself (with `--home`) and shows its status bar from `/status`. It has an online event (host and big screen for the online site, laptop backup every 5 s, **Switch to this laptop**), an offline event (new session or resume), a health check, setup and handover pages, a "Control from your phone" QR for the host page, and a "Sharing on Zoom" help page. Installer `Pitch Poll Setup 1.0.0.exe` and portable `PitchPoll-portable-1.0.0.exe` (unsigned: SmartScreen shows "More info > Run anyway"). Full guide: [desktop-app.md](desktop-app.md).
+The Electron app in `desktop/` runs the host window, the big screen and the laptop backup together, with no command line. It starts `local/server.mjs` itself (with `--home`) and shows its status bar from `/status`. It has an online event (host and big screen for the online site, laptop backup every 5 s, **Switch to this laptop**), an offline event (new session or resume), a health check, setup and handover pages, a "Control from your phone" QR for the host page, and a "Sharing on Zoom" help page. Installer `Pitch Poll Setup 1.0.1.exe` and portable `PitchPoll-portable-1.0.1.exe` (unsigned: SmartScreen shows "More info > Run anyway"). Full guide: [desktop-app.md](desktop-app.md).
 
 ## npm scripts
 

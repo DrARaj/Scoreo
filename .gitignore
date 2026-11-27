@@ -10,6 +10,7 @@ local/bin/
 # Rust / Cargo build outputs
 target/
 target_core/
+safe-anything-report*.json
 
 # Python caches
 __pycache__/
