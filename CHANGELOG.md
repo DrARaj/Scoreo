@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased] - `master` (2026-11-27)
 
+### Fixed (site, and desktop app 1.0.4)
+- **Host page on phones:** the page fits the screen (it was 578 px wide on a 390 px phone), the live bar's buttons sit in two columns, and Running order, Teams and Logos become stacked rows. Desktop unchanged (`tests/host-mobile.e2e.mjs` checks every desktop element's position).
+- **Reduced motion:** the page title no longer stays hidden when the phone or computer has "reduce animations" on.
+- **Buttons and links:** every button has a type (form buttons stay "submit", tested by clicking them), links that open a new tab use `rel="noopener noreferrer"`.
+
 ### Fixed (desktop app 1.0.3)
 - **Reports never get stuck:** an item the drop box refuses for good (HTTP 4xx other than 408/429) moves to `outbox/rejected/` and the rest are still sent; before, one refused item stopped every later report. Tested end to end with the real drop box (`desktop/test/send.e2e.mjs`: Send now → "N sent, 0 waiting", outbox empty).
 

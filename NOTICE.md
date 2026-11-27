@@ -29,7 +29,7 @@ The Windows desktop app ([docs/desktop-app.md](docs/desktop-app.md)) has its own
 | Package | Licence | Where used |
 |---|---|---|
 | `electron` | MIT | The program shell (Chromium and Node.js) that the installer and the portable file carry |
-| `electron-builder` | MIT | Build tool that makes `Pitch Poll Setup 1.0.1.exe` and `PitchPoll-portable-1.0.1.exe`; not shipped inside the app |
+| `electron-builder` | MIT | Build tool that makes `Pitch Poll Setup 1.0.4.exe` and `PitchPoll-portable-1.0.4.exe`; not shipped inside the app |
 | `@electric-sql/pglite` | Apache-2.0 | Bundled in the app: runs the laptop database |
 | `qrcode-generator` | MIT | Bundled in the app: draws the "Control from your phone" QR code |
 

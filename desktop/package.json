@@ -1,7 +1,7 @@
 {
   "name": "pitch-poll-desktop",
   "productName": "Pitch Poll",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Pitch Poll desktop app: runs the host panel, the big screen and the laptop backup in one program.",
   "author": "Dr Ankit Raj",
   "license": "UNLICENSED",
