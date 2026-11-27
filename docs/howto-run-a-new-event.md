@@ -5,7 +5,7 @@ You do not need to know the code. The site and the database stay the same for ev
 
 ## Prerequisites
 
-- The Pitch Poll desktop app installed on the event laptop (Windows 10 or 11). Install it from `Pitch Poll Setup <version>.exe`, or use the portable `PitchPoll-portable-<version>.exe`. The app is not code-signed, so Windows asks once: click **More info → Run anyway**. See [desktop-app.md](desktop-app.md).
+- The Pitch Poll desktop app installed on the event laptop (Windows 10 or 11). Download it from https://github.com/DrARaj/pitch-poll-app/releases/latest: `PitchPoll-Setup-<version>.exe` installs it, `PitchPoll-portable-<version>.exe` runs without installing. The app is not code-signed, so Windows asks once: click **More info → Run anyway**. See [desktop-app.md](desktop-app.md).
 - The host password. Whoever ran the last event knows it. If nobody does, ask the developer (Dr Ankit Raj).
 - Internet at the venue for an online event. Without it, use an Offline event ([event-day.md](event-day.md)).
 - The list for this event: team names, judge names, the scoring criteria with their maximum marks, the logos as image files (PNG, JPG, SVG or WebP, each up to 1 MB), and the title, subtitle, round / stage and text lines you want.

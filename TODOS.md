@@ -35,7 +35,7 @@ Open work, technical debt, test drift and deferred design items, verified agains
 **Effort:** S
 **Priority:** P2
 
-### Fill `desktop/dev-dropbox.json` after the developer creates the drop box
+### Fill `desktop/dev-dropbox.json` after the developer creates the drop box (done 2026-11-27: the old Round 2 project `amuumfbvjrjoptonmgja` is the drop box)
 
 **What:** Create the developer drop box with `desktop/devbox.sql` in a Supabase project, then put its URL and insert-only key into `desktop/dev-dropbox.json` (still empty) and rebuild the installer.
 
