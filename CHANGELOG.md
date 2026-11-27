@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Online settings filled in:** a new install uses the event's own website and database (read from the bundled site's `config.js`); an empty field falls back to them.
 - **Host password never saved:** asked each time an online event starts, kept in memory only and forgotten when the event stops; a password saved by 1.0.0 or 1.0.1 is removed. The Setup card for saving it is gone.
 - **App updates:** checks the public download page at start and from Setup; **Install update** downloads the installer, checks its SHA-256 against the release and runs it. The portable copy opens the download page.
+- **Build guard:** `npm run build` first checks that installed packages match `package-lock.json` (`tests/deps.test.mjs`, run as `prebuild`). A drifted three.js 0.187 had broken the Big Screen's shader background in the site and in the 1.0.0/1.0.1 installers.
 - **Fix:** when the online site refused the host password during an event, typing the new one now restarts the backup (it used to answer "An event is already running").
 
 ### Security

@@ -8,8 +8,9 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "node --test tests/db.test.mjs tests/walk.test.mjs tests/deps.test.mjs",
+    "test": "node --test tests/db.test.mjs tests/walk.test.mjs",
     "dev": "node local/server.mjs --memory",
+    "prebuild": "node --test tests/deps.test.mjs",
     "build": "vite build",
     "dev:ui": "vite",
     "start": "node local/server.mjs --fresh",
