@@ -44,7 +44,8 @@ try {
   await start.getByText('Running on this laptop').waitFor({ timeout: 15000 });
   assert.equal(await start.isVisible('#idle'), false, 'the start cards are hidden while an event runs');
   await start.waitForSelector('#phone:not([hidden]) #phone-qr svg', { timeout: 15000 });
-  assert.match(await start.textContent('#phone-url'), new RegExp(':' + PORT + '/host\.html$'), 'phone link: the laptop host page');
+  // the laptop's wifi address, or its internet address once the tunnel is up (which can be within the first seconds)
+  assert.match(await start.textContent('#phone-url'), new RegExp('(:' + PORT + '|\\.trycloudflare\\.com)/host\\.html$'), 'phone link: the laptop host page');
   await start.screenshot({ path: join(shots, '2-running.png') });
   await screen.screenshot({ path: join(shots, '3-screen.png') });
   // the server answers phones: open a team for voting through the host API and cast a vote as a phone would

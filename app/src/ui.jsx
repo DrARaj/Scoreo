@@ -119,6 +119,7 @@ export function Credits({ labels = true, replay, loop, className = '' }) {
 export function Masthead({ title, sub, round, wide, compact }) {
   const ref = useRef(null);
   useGSAP(() => {
+    if (reduced()) return; // "reduce motion" on: the title is simply there (the entrance used to leave it hidden)
     gsap.from('.mast-title > *', { y: 14, autoAlpha: 0, duration: .6, stagger: .08, delay: .3, ease: 'power3.out' });
   }, { scope: ref });
   return (

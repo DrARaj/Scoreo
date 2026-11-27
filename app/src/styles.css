@@ -39,9 +39,11 @@ a { color: var(--petrol); }
 .small { font-size: .92rem; }
 .serif { font-family: var(--serif); }
 .center { text-align: center; }
+/* biome-ignore lint/complexity/noImportantStyles: the hidden attribute must always win over a component's display */
 [hidden] { display: none !important; }
 /* react-bits SplitText sets overflow: hidden on its box; with tight display line-heights that cuts the bottoms of
    g/y/p. The letters already fade in from transparent, so the clip isn't needed for the effect. */
+/* biome-ignore lint/complexity/noImportantStyles: the split-text library sets overflow inline; the letters must not be clipped */
 .split-parent { overflow: visible !important; }
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 .wrap { max-width: 34rem; margin: 0 auto; padding: 0 16px; }
@@ -91,6 +93,7 @@ h1, h2, h3 { text-wrap: balance; }
   padding: 12px 16px; min-height: 50px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   color: #fff; background: var(--brand); text-decoration: none; transition: transform .12s ease, filter .2s; }
 .btn:active { transform: scale(.97); }
+/* biome-ignore lint/complexity/noImportantStyles: entrance animations leave an inline opacity: 1 */
 .btn:disabled { opacity: .45 !important; cursor: not-allowed; } /* !important: entrance animations leave an inline opacity: 1 */
 .btn.gold { background: var(--gold-grad); color: var(--navy-950); }
 .btn.ghost { background: transparent; color: var(--brand); border-color: var(--line); }
@@ -170,12 +173,14 @@ input[type=range] { padding: 0; min-height: 40px; border: 0; background: transpa
 .chip[aria-pressed=true] { background: var(--brand); border-color: var(--brand); color: #fff; }
 .chip.done::after { content: ' ✓'; color: var(--gold); }
 
+/* biome-ignore lint/complexity/noImportantStyles: the standard reduced-motion override has to beat every component */
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; } }
 
 /* ---------- sound lab ---------- */
 .sl-grid { display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr)); }
 .sl-opt { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 8px; border: 2px solid var(--line); border-radius: var(--r); font-weight: 400; cursor: pointer; }
 .sl-opt.on { border-color: var(--gold); background: color-mix(in oklab, var(--gold) 10%, transparent); }
+/* biome-ignore lint/style/noDescendingSpecificity: rule order kept as is; reordering could change the desktop layout (guarded by tests/host-mobile.e2e.mjs) */
 .sl-opt input { width: auto; min-height: 0; accent-color: var(--brand); }
 .sl-name { flex: 1; overflow-wrap: anywhere; font-size: .95rem; }
 
@@ -185,6 +190,7 @@ input[type=range] { padding: 0; min-height: 40px; border: 0; background: transpa
 .mast.compact .credits { width: 100%; font-size: min(36px, calc((100vw - 32px) / 10.6)); }
 .mast.compact .credits-core { flex-wrap: nowrap; padding: .16em .2em; }
 .mast.compact .cr-group, .mast.compact .cr-group:not(.org) { flex: 1 1 auto; margin: 0; padding: 0 .18em; border-top: 0; }
+/* biome-ignore lint/style/noDescendingSpecificity: rule order kept as is; reordering could change the desktop layout (guarded by tests/host-mobile.e2e.mjs) */
 .mast.compact .cr-group.org + .cr-group, .mast.compact .cr-group + .cr-group { border-left: 1px solid rgba(3,49,79,.12); }
 .mast.compact .mast-title { display: flex; align-items: baseline; justify-content: center; gap: 10px; min-width: 0; max-width: 100%; }
 .mast.compact .mast-title .round { margin-top: 0; white-space: nowrap; }
@@ -209,6 +215,7 @@ table.review { margin: 8px 0 4px; text-align: left; }
 .ev-grid { display: grid; gap: 16px 20px; grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr)); align-items: start; }
 .field { min-width: 0; }
 .field label { margin: 0 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* biome-ignore lint/style/noDescendingSpecificity: rule order kept as is; reordering could change the desktop layout (guarded by tests/host-mobile.e2e.mjs) */
 .field input, .field select, .field textarea { width: 100%; }
 fieldset > .field { margin-top: 16px; }
 .hint { margin: 6px 0 0; font-size: .85rem; line-height: 1.4; color: var(--muted); text-wrap: pretty; }
@@ -230,13 +237,52 @@ input[type=color] { height: 48px; padding: 4px 6px; cursor: pointer; }
 .pv-qr { position: absolute; right: calc(5 * var(--u)); top: calc(6 * var(--u)); width: calc(34 * var(--u)); text-align: center; }
 .pv-qr i { display: block; background: #fff; border-radius: calc(2 * var(--u)); padding: calc(2 * var(--u)); line-height: 0; box-shadow: 0 0 0 calc(.6 * var(--u)) #e6c083; }
 .pv-qr i svg { display: block; width: 100%; height: auto; }
+/* biome-ignore lint/style/noDescendingSpecificity: rule order kept as is; reordering could change the desktop layout (guarded by tests/host-mobile.e2e.mjs) */
 .pv-qr span { display: block; margin-top: calc(2.2 * var(--u)); font: 400 calc(4.4 * var(--u))/1 var(--display); color: #fff; }
 .pv-credits { position: absolute; left: 0; right: 0; bottom: calc(4.5 * var(--u)); display: flex; flex-direction: column; align-items: center; gap: calc(3.5 * var(--u)); }
 .pv-round { display: flex; align-items: center; gap: calc(3.5 * var(--u)); margin: 0; font: 800 calc(6 * var(--u))/1 var(--sans); letter-spacing: .18em; color: var(--gold-hi); }
 .pv-round i { width: calc(16 * var(--u)); height: 1px; background: linear-gradient(90deg, transparent, var(--gold)); }
 .pv-round i:last-child { background: linear-gradient(90deg, var(--gold), transparent); }
+/* biome-ignore lint/style/noDescendingSpecificity: rule order kept as is; reordering could change the desktop layout (guarded by tests/host-mobile.e2e.mjs) */
 .pv-credits .credits { font-size: min(calc(14 * var(--u)), calc((100cqw - 6 * var(--u)) / 10.6)); max-width: 94%; }
 .pv-phone { width: 360px; max-width: 100%; margin: 0 auto; border-radius: 26px; overflow: hidden; border: 8px solid #0d1b26; background: var(--paper);
   box-shadow: 0 14px 30px -18px rgba(1,12,22,.8); }
 .pv-phone .mast .credits { width: 100%; font-size: 30px; }
 .pv-gap { text-align: center; color: var(--muted); padding: 6px 0 2px; }
+/* ---------- host on a phone (desktop unchanged): the page is the screen's width, the three working tables become
+   stacked rows. #root is a flex column, so .wrap's auto margins sized the page to its widest table (578 px on a
+   390 px phone) and the browser zoomed out: the sticky bar then covered only two thirds. ---------- */
+@media (max-width: 640px) {
+  .host { width: 100%; box-sizing: border-box; }
+  /* the live bar (above main): screen buttons in two even columns; the next step and closing voting span both */
+  .host-bar .host-gap { display: none; }
+  .host-bar .host-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .host-bar .host-actions .btn { width: 100%; }
+  .host-bar :is(.host-next, .host-danger) { grid-column: 1 / -1; }
+  .host-bar .btn.host-danger { margin-left: 0; }
+  .host :is(table.ro, table.tm, table.lg), .host :is(.ro, .tm, .lg) tbody { display: block; }
+  .host :is(.ro, .tm, .lg) thead { display: none; }
+  .host :is(.ro, .tm, .lg) tr { display: grid; gap: 10px 12px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .host :is(.ro, .tm, .lg) td { display: block; padding: 0; border: 0; min-width: 0; }
+  .host :is(.ro-act, .tm-act, .lg-act) .row { flex-wrap: wrap; } /* the buttons below fill the row */
+  .host :is(.ro-act, .tm-act, .lg-act) .btn { flex: 1 1 0; }
+  .host :is(.tm, .lg) :is(input, select) { width: 100%; }
+  .host :is(.tm-ord, .tm-name, .tm-pitch, .lg-name, .lg-head, .lg-size)::before {
+    display: block; margin: 0 0 4px; font: 700 .78rem/1.2 var(--sans); letter-spacing: .04em; color: var(--muted); }
+  /* running order: name and status / move, audience, judges / the two actions */
+  .host .ro tr { grid-template-columns: auto 1fr auto; grid-template-areas: "name name status" "move aud judges" "act act act"; }
+  .host .ro-name { grid-area: name; } .host .ro-status { grid-area: status; } .host .ro-move { grid-area: move; }
+  .host .ro-aud { grid-area: aud; text-align: right; } .host .ro-judges { grid-area: judges; text-align: right; } .host .ro-act { grid-area: act; }
+  .host .ro-aud::before { content: 'Audience '; color: var(--muted); font-size: .85rem; }
+  .host .ro-judges::before { content: 'Judges '; color: var(--muted); font-size: .85rem; }
+  /* teams: order and name / pitch / save and delete */
+  .host .tm tr { grid-template-columns: 5.5rem 1fr; grid-template-areas: "ord name" "pitch pitch" "act act"; }
+  .host .tm-ord { grid-area: ord; } .host .tm-name { grid-area: name; } .host .tm-pitch { grid-area: pitch; } .host .tm-act { grid-area: act; }
+  .host .tm-ord::before { content: 'Order'; } .host .tm-name::before { content: 'Name'; } .host .tm-pitch::before { content: 'One-line pitch'; }
+  /* logos: image and arrows / name / heading and size / actions */
+  .host .lg tr { grid-template-columns: 1fr auto; grid-template-areas: "img move" "name name" "head size" "act act"; }
+  .host .lg-img { grid-area: img; } .host .lg-move { grid-area: move; } .host .lg-name { grid-area: name; }
+  .host .lg-head { grid-area: head; } .host .lg-size { grid-area: size; } .host .lg-act { grid-area: act; }
+  .host .lg-name::before { content: 'Name'; } .host .lg-head::before { content: 'Heading'; } .host .lg-size::before { content: 'Size'; }
+}
+
