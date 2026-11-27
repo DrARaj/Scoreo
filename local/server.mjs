@@ -130,6 +130,20 @@ function rpc(fn, a) {
   });
 }
 
+// Host password guessing (the tunnel makes this laptop reachable from the internet): admin calls run one at a time,
+// and a wrong password costs 1 s before the next admin call is looked at, so at most about one guess a second however
+// many arrive at once. Outside serial(), so votes never wait for it. (Online, app.require_host does the same.)
+let hostGate = Promise.resolve();
+function hostGated(fn, a) {
+  if (!fn.startsWith('admin_')) return rpc(fn, a);
+  const p = hostGate.then(() => rpc(fn, a).catch(async (e) => {
+    if (/wrong host password/.test(e.message)) await sleep(1000);
+    throw e;
+  }));
+  hostGate = p.catch(() => {});
+  return p;
+}
+
 // ---------- vote journal ----------
 // Snapshots are saved about a second after a change. So that not even that last second of votes can be lost to a
 // crash, every accepted vote / jury score is appended here and flushed to disk first. After a restart, entries newer
@@ -486,7 +500,7 @@ async function handle(req, res) {
       if (body.length > MAX_BODY) { res.writeHead(413, { Connection: 'close' }).end(); req.destroy(); return; }
     }
     try {
-      const v = await rpc(m[1], body ? JSON.parse(body) : {});
+      const v = await hostGated(m[1], body ? JSON.parse(body) : {});
       res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(v));
     } catch (e) {
       // messages the database raises on purpose (P0001: "voting is closed", "wrong host password"…) go to the page;

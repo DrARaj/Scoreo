@@ -15,6 +15,25 @@ async function until(fn, ms = 30000) {
   for (;;) { try { const v = await fn(); if (v) return v; } catch {} if (Date.now() > end) throw new Error('timed out'); await new Promise((r) => setTimeout(r, 300)); }
 }
 
+test('server: wrong host passwords are throttled to about one a second, even all at once', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'pp-home-'));
+  const p = spawn(process.execPath, [SERVER, '--memory', '--home', home, '--port', String(port + 1), '--no-browser', '--no-tunnel'], { stdio: 'pipe' });
+  const b = 'http://127.0.0.1:' + (port + 1) + '/';
+  const call = (fn, body) => fetch(b + 'rest/v1/rpc/' + fn, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
+  try {
+    await until(async () => (await fetch(b + 'status')).ok);
+    const t = Date.now();
+    const rs = await Promise.all([1, 2, 3, 4].map(() => call('admin_get', { _pass: 'guess' })));
+    assert.ok(rs.every((r) => r.status >= 400), 'every wrong guess is refused');
+    assert.ok(Date.now() - t >= 3000, '4 simultaneous guesses took ' + (Date.now() - t) + ' ms, expected 3 s or more');
+    const v = await (await call('get_version', {})).json(); // other calls are not held up
+    assert.deepEqual(v, { schema: 2 });
+  } finally {
+    p.kill();
+    await new Promise((r) => p.once('exit', r));
+  }
+});
+
 test('server: --home holds its files, /status answers, get_version is 2', async () => {
   const home = mkdtempSync(join(tmpdir(), 'pp-home-'));
   const p = spawn(process.execPath, [SERVER, '--fresh', '--home', home, '--port', String(port), '--no-browser', '--no-tunnel', '--archive', join(home, 'archive')], { stdio: 'pipe' });

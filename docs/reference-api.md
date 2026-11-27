@@ -248,6 +248,8 @@ POST <SUPABASE_URL>/rest/v1/rpc/<fn>
 
 ### Host Admin Endpoints (19 Functions)
 
+Every host call checks the password with `app.require_host`. A wrong password is answered after a 1 s pause, and host checks run one at a time (online: a database-wide advisory lock taken before the comparison; on the laptop: a queue in `local/server.mjs`), so guessing is limited to about one try a second. While someone floods wrong passwords, the real host's calls can wait or time out too.
+
 Every `admin_*` RPC requires `_pass text` matching `app.event.host_hash` and raises `P0001` `'wrong host password'` on mismatch.
 
 #### `public.admin_get_ballots`

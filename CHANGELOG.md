@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [Unreleased] - `master` (2026-11-27)
+
+### Security
+- **Host password guessing is throttled:** online, `app.require_host` takes one database-wide lock before comparing the password and pauses 1 s on a wrong one; on the laptop, `local/server.mjs` runs admin calls one at a time with the same 1 s pause. Either way about one guess a second, however many requests arrive at once. Votes and jury scores are not slowed. Test: `desktop/test/server.test.mjs`.
+
 ## [Unreleased] - `next` (2026-11-26)
 
 Reusable branding, audience On/Off, one database for every round, the desktop app and a documentation pass (`c18ac9c..83ef544` on `next`). Nothing here is live until `next` is merged into `master` (see [ADR-012](docs/decisions/ADR-012-two-branches-master-live-next-development.md)).

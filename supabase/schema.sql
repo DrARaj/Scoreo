@@ -206,9 +206,15 @@ create trigger archive_permanent before update or delete on app.archive
 
 create or replace function app.require_host(_pass text) returns void
 language plpgsql security definer set search_path = app, pg_temp as $$
+declare online boolean := version() not like '%emscripten%'; -- false in PGlite (the laptop)
 begin
+  -- Password guessing: one host check at a time for the whole database, taken BEFORE the password is compared, and
+  -- a 1 s pause on a wrong one, so at most about one guess a second however many requests arrive at once.
+  -- PGlite runs one call at a time and a pause there would hold up every vote, so local/server.mjs throttles instead.
+  if online then perform pg_advisory_xact_lock(7041); end if;
   if not exists (select 1 from event
                  where host_hash = encode(sha256(convert_to(coalesce(_pass, ''), 'UTF8')), 'hex')) then
+    if online then perform pg_sleep(1); end if;
     raise exception 'wrong host password';
   end if;
 end $$;
