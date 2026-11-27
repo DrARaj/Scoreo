@@ -30,7 +30,7 @@ function readCodeFile(relPath) {
 function readDocFile(relPath) {
   const full = join(getDocsRoot(), relPath);
   assert.ok(existsSync(full), `Missing required documentation file: ${relPath} (looked at ${full})`);
-  const text = readFileSync(full, 'utf8');
+  const text = readFileSync(full, 'utf8').replace(/\r\n/g, '\n'); // Windows checkouts (core.autocrlf) give CRLF
   assert.ok(text.trim().length > 0, `Documentation file is empty: ${relPath}`);
   return text;
 }

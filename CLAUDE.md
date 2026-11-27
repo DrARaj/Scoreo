@@ -99,7 +99,7 @@ Node `>=20.19` or `>=22.12` is required (`netlify.toml` pins `NODE_VERSION = "22
 - `app/src/lib/sounds.js:143`: `judgeChime()` references undeclared `BELLS` (throws `ReferenceError`, caught in `showSound.js`). See [`TODOS.md`](TODOS.md).
 - `local/server.mjs:446`: the `types` map omits `.ogg`, `.wav`, `.mp3`, `.webp`, `.json` (served as `application/octet-stream`).
 - **Integration tests:** `tests/mirror_test.mjs`, `tests/load.mjs`, `tests/archive_test.py`, `tests/stress_event.py`, `tests/full_mock.py`, `tests/demo_show.py` and `tests/sound_test.py` assume audience voting On (`jury_weight < 100`), and some assert old CSV buttons or split logo plates. `tests/e2e.py` switches audience voting On first. See [`TODOS.md`](TODOS.md).
-- **`app/public/config.js` on `next`** still points at the Round 2 project (`amuumfbvjrjoptonmgja`). Switch it to `xoxvpdpyxnlggovknqqs` at the go-live merge.
+- **`app/public/config.js`** points at the permanent Round 1 project (`xoxvpdpyxnlggovknqqs`) since the go-live merge (2026-11-27). Never point it back at the old Round 2 project (`amuumfbvjrjoptonmgja`).
 - The desktop app is unsigned; Windows SmartScreen shows "More info, then Run anyway".
 
 ---

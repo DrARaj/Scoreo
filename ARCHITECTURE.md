@@ -226,7 +226,7 @@ Two branches only ([ADR-012](docs/decisions/ADR-012-two-branches-master-live-nex
 | Aspect | `master` (live) | `next` (development) |
 |---|---|---|
 | **What a merge or push does** | Merging deploys `phic2026-vote.netlify.app` and re-runs `supabase/schema.sql` on the Round 1 project | Pushing deploys nothing |
-| **Database** | `xoxvpdpyxnlggovknqqs.supabase.co`, permanent, used for every round | Still carries the Round 2 project (`amuumfbvjrjoptonmgja`) in `app/public/config.js` until go-live |
+| **Database** | `xoxvpdpyxnlggovknqqs.supabase.co`, permanent, used for every round | `xoxvpdpyxnlggovknqqs` too, since the go-live merge (2026-11-27) |
 | **Schema deploy** | `.github/workflows/supabase-schema.yml` (`SUPABASE_DB_URL` Session pooler) | Manual only |
 | **Contents** | Round 1 code | Branding in the database, desktop app, one-database plan, documentation |
 

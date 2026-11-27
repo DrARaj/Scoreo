@@ -67,7 +67,7 @@ Pitch Poll has **two branches only**. Merging into one of them can change the li
 | Branch | Purpose | Supabase project (`app/public/config.js`) | What happens on push or merge |
 |---|---|---|---|
 | `master` | The live site | `xoxvpdpyxnlggovknqqs.supabase.co` (Round 1 project, the permanent home) | Merging deploys `phic2026-vote.netlify.app` on Netlify **and** re-runs `supabase/schema.sql` on the Round 1 database through `.github/workflows/supabase-schema.yml` (`SUPABASE_DB_URL` Session pooler secret) |
-| `next` | All new work (branding, desktop app, docs) | still the Round 2 project (`amuumfbvjrjoptonmgja.supabase.co`) until go-live | Deploys nothing |
+| `next` | All new work (branding, desktop app, docs) | `xoxvpdpyxnlggovknqqs.supabase.co` (switched at the go-live merge, 2026-11-27) | Deploys nothing |
 
 See [ADR-012](docs/decisions/ADR-012-two-branches-master-live-next-development.md) for why, and [ADR-009](docs/decisions/ADR-009-one-database-for-every-round-audience-on-off-is-jury-weight-100.md) for the single database.
 

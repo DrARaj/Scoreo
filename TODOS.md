@@ -13,8 +13,8 @@ Open work, technical debt, test drift and deferred design items, verified agains
 **Why:** Round 2 runs on the new version (host-editable branding, audience On/Off, desktop app) only if it is on `master` by 1 Dec. Merging deploys the site and upgrades the Round 1 database.
 
 **Context:** Checklist, in order:
-1. Switch `app/public/config.js` to the Round 1 project `xoxvpdpyxnlggovknqqs` (`next` still holds `amuumfbvjrjoptonmgja`).
-2. Run `npm test` and `node --test tests/docs.test.mjs`; merge `next` into `master`; wait for Netlify and the schema workflow.
+1. ~~Switch `app/public/config.js` to the Round 1 project `xoxvpdpyxnlggovknqqs`.~~ Done 2026-11-27.
+2. ~~Run `npm test` and `node --test tests/docs.test.mjs`; merge `next` into `master`; wait for Netlify and the schema workflow.~~ Done 2026-11-27.
 3. On the live host page, **Start new event** (archives the old session).
 4. Enter the Round 2 teams and judges, set the Round / stage and the branding, and set audience voting **Off**.
 5. Print the jury cards.
