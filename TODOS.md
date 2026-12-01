@@ -46,13 +46,13 @@ Open work, technical debt, test drift and deferred design items, verified agains
 **Effort:** S
 **Priority:** P2
 
-### Sign the Windows installer
+### Sign the Windows installer (SignPath setup in progress)
 
-**What:** Buy or arrange a code-signing certificate and sign `Pitch Poll Setup 1.0.0.exe` and `PitchPoll-portable-1.0.0.exe`.
+**What:** Finish onboarding `Scoreo` (`DrARaj/pitch-poll`) with SignPath Foundation and add `SIGNPATH_API_TOKEN` and `SIGNPATH_ORGANIZATION_ID` to GitHub repository secrets.
 
-**Why:** Both files are unsigned, so Windows SmartScreen shows a warning and users must click **More info, then Run anyway**. That scares students and judges.
+**Why:** Unsigned `.exe` builds trigger Windows SmartScreen / Smart App Control warnings for students and judges.
 
-**Context:** electron-builder supports signing in the `win` block of `desktop/package.json`. Until then, [docs/desktop-app.md](docs/desktop-app.md) and [docs/howto-run-a-new-event.md](docs/howto-run-a-new-event.md) tell people what to click.
+**Context:** MIT licensing, the [README.md](README.md) SignPath notice, and [.github/workflows/release-desktop.yml](.github/workflows/release-desktop.yml) are in place. Until the SignPath application is approved and secrets are added, the workflow falls back to unsigned builds and [docs/desktop-app.md](docs/desktop-app.md) / [docs/howto-run-a-new-event.md](docs/howto-run-a-new-event.md) explain what to click.
 
 **Effort:** M
 **Priority:** P3

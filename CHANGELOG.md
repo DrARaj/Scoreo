@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [Unreleased] - `master` (2026-12-01)
+
+### Changed
+- **Open-source release & branding:** Switched [LICENSE](LICENSE), [package.json](package.json), and [desktop/package.json](desktop/package.json) to the **MIT License**, and updated [README.md](README.md) for **Scoreo** *(formerly Pitch Poll)* with positioning copy and the SignPath Foundation code-signing notice.
+- **Desktop startup optimization:** Enabled `asar: true` with `asarUnpack` (`bundle/**`, `node_modules/@electric-sql/**`) in [desktop/package.json](desktop/package.json) and lazy-loaded non-startup modules in [desktop/main.cjs](desktop/main.cjs).
+
+### Added
+- **Windows release & SignPath workflow:** Added [.github/workflows/release-desktop.yml](.github/workflows/release-desktop.yml) to build NSIS and portable Windows installers on `v*` tags or manual dispatch, signing via SignPath Foundation (`SIGNPATH_API_TOKEN`, `SIGNPATH_ORGANIZATION_ID`) with an unsigned fallback before secrets are configured.
+
 ## [Unreleased] - `master` (2026-11-27)
 
 ### Fixed (site, and desktop app 1.0.4)

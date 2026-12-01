@@ -498,6 +498,8 @@ Shared CSP directives on both: `default-src 'self'; script-src 'self'; style-src
 |---|---|
 | `PP_HOST_PASS` | Supplies online host password to `--mirror` non-interactively; exits with code `1` if rejected (`startMirror()` in `local/server.mjs`) |
 | `SUPABASE_DB_URL` | GitHub Actions secret (Supabase Session Pooler URI) used by `.github/workflows/supabase-schema.yml` on `master` pushes |
+| `SIGNPATH_API_TOKEN` | GitHub Actions secret (SignPath CI user token) used by `.github/workflows/release-desktop.yml` to sign Windows releases |
+| `SIGNPATH_ORGANIZATION_ID` | GitHub Actions secret (SignPath organization ID) used by `.github/workflows/release-desktop.yml` |
 | Database snapshots | `<stateDir>/snap-<epoch_ms>.tar.gz` (atomic `.tmp` + `fsyncSync` + `renameSync`; newest 5 retained) |
 | Vote WAL journal | `<stateDir>/journal.jsonl` (`fsyncSync` on every accepted `cast_vote` / `jury_submit`; replayed for `ts >= snapshotTs`) |
 | Session pointer | `<stateDir>/../session-folder.txt` |

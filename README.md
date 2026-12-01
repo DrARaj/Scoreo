@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:7c3aed,100:db2777&height=200&section=header&text=Pitch%20Poll&fontSize=60&fontColor=ffffff&fontAlignY=36&desc=Live%20jury%20and%20audience%20pitch%20scoring&descAlignY=58&descSize=18" alt="Pitch Poll" width="100%" />
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:7c3aed,100:db2777&height=200&section=header&text=Scoreo&fontSize=60&fontColor=ffffff&fontAlignY=36&desc=Live%20jury%20and%20audience%20pitch%20scoring&descAlignY=58&descSize=18" alt="Scoreo (Pitch Poll)" width="100%" />
 
 <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=500&size=20&duration=3000&pause=800&color=7c3aed&center=true&vCenter=true&width=640&lines=Jury-only+default+(weight+100)%2C+or+jury+%2B+audience+0%E2%80%9310;Every+score+and+vote+locked%2C+every+host+action+logged;Online%2C+on+a+Windows+laptop%2C+or+both+at+once" alt="Pitch Poll" />
 
@@ -17,13 +17,16 @@
 
 </div>
 
-Live pitch scoring for the **Public Health Innovation Challenge** and the pitch events that follow it.
+# Scoreo
 
-- **Audience voting Off (`jury_weight = 100`, the default):** scored by the jury only via personal links (`jury.html?k=TOKEN`); audience QR codes and phone voting are hidden and rejected by the database (`cast_vote`).
-- **Audience voting On (`jury_weight < 100`, e.g. Round 1's `75`):** the audience scans one QR code to score each pitch 0–10 on their phone; the big screen runs the countdown, moving decoy bar, and staged reveal. Every score, vote, and host action is locked and logged. A team with no audience votes scores 0 for the audience part.
-- **Host-editable branding:** the host sets the round or stage, the welcome, theme and footer lines, the colours and the logos on the host page, with a live preview. Nobody needs to touch the code between events.
+**Run live pitch competitions without spreadsheet chaos, leaked scores, or Wi-Fi panic.**
 
-Runs **online** (Netlify + Supabase, recommended for large crowds), **on a Windows laptop** (local PGlite server + Cloudflare quick tunnel), or **both at once**, with the laptop as a live `--mirror` backup that can take over mid-event. The **desktop app** runs all of this from one Windows program ([docs/desktop-app.md](docs/desktop-app.md)).
+**Scoreo** (formerly *Pitch Poll*) is an open-source live pitch-scoring platform built for startup competitions, demo days, and academic pitch events (starting with the **Public Health Innovation Challenge**). Judges score on private links, the projector runs a live countdown and staged reveal, and a Windows laptop can mirror the online event every 5 seconds and take over mid-show if venue internet drops.
+
+- **Jury-only or Jury + Audience (`jury_weight`):** Keep scoring jury-only by default (`jury_weight = 100`, where phone voting is hidden and rejected by the database), or blend in live audience 0–10 phone votes via one QR code—while keeping averages hidden behind a moving decoy bar until voting locks.
+- **Tamper-locked & auditable:** Every judge score, phone vote, and host action is append-only in PostgreSQL (`31` locked `public.*` RPCs) and exported to CSV/JSON every 30 seconds.
+- **Online, offline, or active-passive backup:** Run on Netlify + Supabase for large crowds, offline on a Windows laptop (local PGlite + Cloudflare quick tunnel), or both at once with one-click **Switch to this laptop** failover in the [desktop app](docs/desktop-app.md).
+- **Zero-code event branding:** Edit the round label, welcome text, theme colours, criteria, and sponsor logos directly from the host panel with a live preview.
 
 ## Branches and the single database
 
@@ -119,9 +122,14 @@ npm run resume    # resume last local session (--resume)
 - **Database rules:** Every `UPDATE` or `DELETE` in `supabase/schema.sql` must include an explicit `WHERE` clause to satisfy Supabase `pg_safeupdate`, and `schema.sql` must remain idempotent.
 - **Read before editing:** [CONTRIBUTING.md](CONTRIBUTING.md), [CLAUDE.md](CLAUDE.md), [TODOS.md](TODOS.md), [CHANGELOG.md](CHANGELOG.md), and [.env.example](.env.example).
 
+## Code Signing & Downloads
+
+Windows desktop installers are available on [GitHub Releases](https://github.com/DrARaj/pitch-poll/releases).
+Free code signing on Windows is provided by [SignPath.io](https://signpath.io/), using a certificate by [SignPath Foundation](https://signpath.org/).
+
 ## Licence
 
-Proprietary. Copyright (c) 2026 Dr Ankit Raj. All rights reserved. See [LICENSE](LICENSE).
+MIT License. Copyright (c) 2026 Dr Ankit Raj. See [LICENSE](LICENSE).
 Third-party parts keep their own licences: [NOTICE.md](NOTICE.md).
 
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:db2777,100:7c3aed&height=100&section=footer" alt="" width="100%" />

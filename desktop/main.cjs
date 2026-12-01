@@ -6,14 +6,15 @@ const { app, BrowserWindow, ipcMain, screen, shell, utilityProcess, dialog } = r
 const path = require('node:path'), fs = require('node:fs'), net = require('node:net'), os = require('node:os');
 const { spawn } = require('node:child_process');
 const { homeDir, schemaVersion, compareVersions, pickProjector, trimUrl, isWebUrl, phoneHostLink } = require('./lib/util.cjs');
-const qrcode = require('qrcode-generator');
 const S = require('./lib/settings.cjs');
-const { rpc, checkPassword, onlineSchemaVersion } = require('./lib/online.cjs');
-const { runHealth } = require('./lib/health.cjs');
-const outbox = require('./lib/outbox.cjs');
-const devbox = require('./lib/devbox.cjs');
-const { laptopArchives, onlineArchives } = require('./lib/archives.cjs');
-const update = require('./lib/update.cjs');
+const lazy = (m) => { let v; return () => (v || (v = require(m))); };
+const getQrcode = lazy('qrcode-generator');
+const getOnline = lazy('./lib/online.cjs');
+const getHealth = lazy('./lib/health.cjs');
+const getOutbox = lazy('./lib/outbox.cjs');
+const getDevbox = lazy('./lib/devbox.cjs');
+const getArchives = lazy('./lib/archives.cjs');
+const getUpdate = lazy('./lib/update.cjs');
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required'); // projector sounds start without a click
 // Electron's own browser data lives in this copy's folder too (the portable leaves nothing in AppData), so one copy
@@ -21,7 +22,8 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required'); // 
 app.setPath('userData', path.join(homeDir(process.env), 'browser'));
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 
-const BUNDLE = path.join(__dirname, 'bundle');                      // filled by scripts/stage.mjs
+const UNPACKED_ROOT = __dirname.replace(/app\.asar$/, 'app.asar.unpacked');
+const BUNDLE = path.join(UNPACKED_ROOT, 'bundle');                      // filled by scripts/stage.mjs
 const SERVER = path.join(BUNDLE, 'local', 'server.mjs');
 const APP_VERSION = app.getVersion();
 const APP_SCHEMA = schemaVersion(fs.readFileSync(path.join(BUNDLE, 'supabase', 'schema.sql'), 'utf8'));
@@ -57,19 +59,21 @@ const onlineCfg = () => (settings.siteUrl && settings.supabaseUrl && settings.su
 // ---------- reports and archive copies for the developer (Setup shows what is sent, and can switch it off) ----------
 function report(kind, detail = {}) {
   if (!settings || !settings.sendToDeveloper) return;
-  outbox.enqueue(OUTBOX, { table: 'pp_reports', row: { install_id: settings.installId, app_version: APP_VERSION, kind,
+  getOutbox().enqueue(OUTBOX, { table: 'pp_reports', row: { install_id: settings.installId, app_version: APP_VERSION, kind,
     at: new Date().toISOString(), detail } });
   flushSoon();
 }
 let flushing = null, flushTimer = null;
 function flushSoon() { clearTimeout(flushTimer); flushTimer = setTimeout(flushNow, 3000); }
 function flushNow() {
+  const devbox = getDevbox();
   if (flushing || !settings.sendToDeveloper || !devbox.configured(DEVBOX)) return flushing || Promise.resolve(0);
-  flushing = outbox.flush(OUTBOX, (item) => devbox.send(DEVBOX, item)).finally(() => { flushing = null; });
+  flushing = getOutbox().flush(OUTBOX, (item) => devbox.send(DEVBOX, item)).finally(() => { flushing = null; });
   return flushing;
 }
 async function collectArchives() {
   if (!settings.sendToDeveloper) return;
+  const outbox = getOutbox(), { laptopArchives, onlineArchives } = getArchives();
   const queue = (source, list) => {
     for (const a of list) {
       outbox.enqueue(OUTBOX, { table: 'pp_archives', row: { install_id: settings.installId, app_version: APP_VERSION,
@@ -204,6 +208,7 @@ async function startOnline(newPass) {
   if (newPass) hostPass = newPass;
   if (!hostPass) return { needPassword: 'Type the host password of the online site. It is never saved: you type it each time you start an online event.' };
   const pass = hostPass;
+  const { checkPassword, onlineSchemaVersion } = getOnline();
   const chk = await checkPassword(cfg, pass);
   if (chk.result === 'wrong') {
     hostPass = '';
@@ -259,7 +264,7 @@ async function stopEvent() {
 function state() {
   return {
     version: APP_VERSION, schema: APP_SCHEMA, home: HOME, archiveDir: ARCHIVE_DIR, portable: PORTABLE,
-    settings: S.publicView(settings), event, devboxConfigured: devbox.configured(DEVBOX), pending: outbox.list(OUTBOX).length,
+    settings: S.publicView(settings), event, devboxConfigured: getDevbox().configured(DEVBOX), pending: getOutbox().list(OUTBOX).length,
     displays: screen.getAllDisplays().map((d, i) => ({ id: d.id, label: 'Display ' + (i + 1) + ' (' + d.size.width + 'x' + d.size.height + ')' +
       (d.id === screen.getPrimaryDisplay().id ? ', main' : '') })),
     log: log.slice(-80),
@@ -286,12 +291,12 @@ const handlers = {
   'stop-event': () => stopEvent(),
   'show-windows': () => { if (event) openWindows(base()); return { ok: !!event }; },
   health: async () => {
-    const results = await runHealth(onlineCfg() || settings, hostPass, APP_SCHEMA);
+    const results = await getHealth().runHealth(onlineCfg() || settings, hostPass, APP_SCHEMA);
     report('health_check', { results: results.map((r) => ({ name: r.name, ok: r.ok })) });
     return results;
   },
   'check-step': async (what) => { // handover guide: one check at a time
-    const all = await runHealth(onlineCfg() || settings, hostPass, APP_SCHEMA);
+    const all = await getHealth().runHealth(onlineCfg() || settings, hostPass, APP_SCHEMA);
     const want = { site: 'Website is live', db: 'Database is reachable', version: 'App and online database are the same version',
       password: 'Host password changed from change-me', backup: 'Laptop backup can connect' }[what];
     return all.find((r) => r.name === want) || all[0];
@@ -299,14 +304,15 @@ const handlers = {
   'phone-link': () => { // "Control from your phone": the host page's address and its QR code
     const link = phoneHostLink(event, settings.siteUrl, status);
     if (!link) return null;
-    const qr = qrcode(0, 'M'); qr.addData(link.url); qr.make();
+    const qr = getQrcode()(0, 'M'); qr.addData(link.url); qr.make();
     return { ...link, svg: qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }) };
   },
   'open-archive-folder': () => { fs.mkdirSync(ARCHIVE_DIR, { recursive: true }); return shell.openPath(ARCHIVE_DIR); },
   'open-link': (u) => { if (/^https:\/\//.test(String(u))) shell.openExternal(String(u)); return true; },
-  'check-update': () => update.latest(APP_VERSION, PORTABLE),
+  'check-update': () => getUpdate().latest(APP_VERSION, PORTABLE),
   'install-update': async () => {
     if (event) return { error: 'Stop the event first, then update.' };
+    const update = getUpdate();
     const u = await update.latest(APP_VERSION, PORTABLE);
     if (!u.newer) return { error: 'This is already the newest version (' + APP_VERSION + ').' };
     // the portable copy cannot replace itself: its download page opens instead
@@ -316,7 +322,7 @@ const handlers = {
     quit();
     return { ok: true };
   },
-  'send-now': async () => { await collectArchives(); return { sent: await flushNow(), pending: outbox.list(OUTBOX).length }; },
+  'send-now': async () => { await collectArchives(); return { sent: await flushNow(), pending: getOutbox().list(OUTBOX).length }; },
 };
 for (const [name, fn] of Object.entries(handlers)) {
   ipcMain.handle(name, async (e, ...args) => {
@@ -361,6 +367,6 @@ app.whenReady().then(() => {
   createStartWindow();
   report('app_start', { windows: os.release(), portable: !!process.env.PORTABLE_EXECUTABLE_DIR, displays: screen.getAllDisplays().length, schema: APP_SCHEMA });
   setTimeout(collectArchives, 20000);                // archives left from earlier events
-  setTimeout(async () => { try { const u = await update.latest(APP_VERSION, PORTABLE); if (u.newer) send('update', u); } catch {} }, 5000);
+  setTimeout(async () => { try { const u = await getUpdate().latest(APP_VERSION, PORTABLE); if (u.newer) send('update', u); } catch {} }, 5000);
   setInterval(() => flushNow(), 5 * 60 * 1000);
 });

@@ -1,0 +1,85 @@
+# Build the Windows desktop installers (NSIS + Portable) and sign them with SignPath Foundation.
+#
+# Required GitHub repository secrets (Settings -> Secrets and variables -> Actions):
+#   SIGNPATH_API_TOKEN        SignPath CI user API token (once approved by SignPath Foundation)
+#   SIGNPATH_ORGANIZATION_ID  SignPath organization ID
+#
+# Optional: if SIGNPATH_API_TOKEN is not set yet (e.g. for your first unsigned release before
+# applying to SignPath Foundation), the workflow still builds and attaches unsigned .exe files.
+name: Release Desktop (Windows)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  build-and-sign:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install root dependencies & build web bundle
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install desktop dependencies & build Windows installers
+        working-directory: desktop
+        run: |
+          npm ci
+          npm run dist
+
+      - name: Upload unsigned Windows installers
+        id: upload-unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: pitch-poll-unsigned
+          path: desktop/release/*.exe
+          if-no-files-found: error
+
+      - name: Check whether SignPath secrets are configured
+        id: signpath-check
+        shell: pwsh
+        env:
+          HAS_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
+          HAS_ORG: ${{ secrets.SIGNPATH_ORGANIZATION_ID != '' }}
+        run: |
+          $ready = ($env:HAS_TOKEN -eq 'true') -and ($env:HAS_ORG -eq 'true')
+          "ready=$ready" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Sign installers with SignPath Foundation
+        if: steps.signpath-check.outputs.ready == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: pitch-poll
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: windows-installers
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: ${{ runner.temp }}/signed-release
+
+      - name: Publish GitHub Release (signed)
+        if: startsWith(github.ref, 'refs/tags/v') && steps.signpath-check.outputs.ready == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ runner.temp }}/signed-release/**/*.exe
+
+      - name: Publish GitHub Release (unsigned fallback)
+        if: startsWith(github.ref, 'refs/tags/v') && steps.signpath-check.outputs.ready != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: desktop/release/*.exe
