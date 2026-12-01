@@ -7,7 +7,7 @@ const path = require('node:path'), fs = require('node:fs'), net = require('node:
 const { spawn } = require('node:child_process');
 const { homeDir, schemaVersion, compareVersions, pickProjector, trimUrl, isWebUrl, phoneHostLink } = require('./lib/util.cjs');
 const S = require('./lib/settings.cjs');
-const lazy = (m) => { let v; return () => (v || (v = require(m))); };
+const lazy = (m) => { let v; return () => { if (!v) v = require(m); return v; }; };
 const getQrcode = lazy('qrcode-generator');
 const getOnline = lazy('./lib/online.cjs');
 const getHealth = lazy('./lib/health.cjs');
@@ -20,7 +20,8 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required'); // 
 // Electron's own browser data lives in this copy's folder too (the portable leaves nothing in AppData), so one copy
 // runs per folder; a second click on the same copy just brings its window forward
 app.setPath('userData', path.join(homeDir(process.env), 'browser'));
-if (!app.requestSingleInstanceLock()) { app.quit(); return; }
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
 
 const UNPACKED_ROOT = __dirname.replace(/app\.asar$/, 'app.asar.unpacked');
 const BUNDLE = path.join(UNPACKED_ROOT, 'bundle');                      // filled by scripts/stage.mjs
@@ -40,7 +41,7 @@ const BUILT_IN = (() => {
   try {
     const c = fs.readFileSync(path.join(BUNDLE, 'dist', 'config.js'), 'utf8');
     const get = (k) => (c.match(new RegExp(k + ":\\s*'([^']+)'")) || [])[1] || '';
-    return { siteUrl: 'https://phic2026-vote.netlify.app', supabaseUrl: get('SUPABASE_URL'), supabaseKey: get('SUPABASE_KEY') };
+    return { siteUrl: 'https://scoreo-live.netlify.app', supabaseUrl: get('SUPABASE_URL'), supabaseKey: get('SUPABASE_KEY') };
   } catch { return {}; }
 })();
 let hostPass = ''; // the online host password: asked when an online event starts, kept in memory only, never saved
@@ -276,7 +277,7 @@ const handlers = {
     const next = { ...settings };
     for (const k of ['siteUrl', 'supabaseUrl']) if (k in p) {
       const u = trimUrl(p[k]);
-      if (u && !isWebUrl(u)) return { error: 'Addresses start with https:// (for example https://phic2026-vote.netlify.app).' };
+      if (u && !isWebUrl(u)) return { error: 'Addresses start with https:// (for example https://scoreo-live.netlify.app).' };
       next[k] = u;
     }
     if ('supabaseKey' in p) next.supabaseKey = String(p.supabaseKey || '').trim();
@@ -361,6 +362,7 @@ app.on('second-instance', () => { if (startWin) { if (startWin.isMinimized()) st
 app.on('window-all-closed', () => {}); // the start window decides when the app ends
 process.on('uncaughtException', (e) => { try { report('error', { where: 'main', message: e.message, stack: String(e.stack).slice(0, 4000) }); } catch {} });
 app.whenReady().then(() => {
+  if (!gotLock) return;
   fs.mkdirSync(HOME, { recursive: true });
   settings = S.load(HOME, BUILT_IN);
   saveSettings();

@@ -48,7 +48,7 @@ Open work, technical debt, test drift and deferred design items, verified agains
 
 ### Sign the Windows installer (SignPath setup in progress)
 
-**What:** Finish onboarding `Scoreo` (`DrARaj/pitch-poll`) with SignPath Foundation and add `SIGNPATH_API_TOKEN` and `SIGNPATH_ORGANIZATION_ID` to GitHub repository secrets.
+**What:** Finish onboarding `Scoreo` (`DrARaj/scoreo`) with SignPath Foundation and add `SIGNPATH_API_TOKEN` and `SIGNPATH_ORGANIZATION_ID` to GitHub repository secrets.
 
 **Why:** Unsigned `.exe` builds trigger Windows SmartScreen / Smart App Control warnings for students and judges.
 

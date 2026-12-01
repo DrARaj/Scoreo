@@ -10,14 +10,14 @@
 <header class="top">
   <div><strong>Pitch Poll</strong> <span id="ver" class="muted"></span></div>
   <nav>
-    <button data-tab="event" class="on">Event</button>
-    <button data-tab="health">Health check</button>
-    <button data-tab="setup">Setup and handover</button>
+    <button type="button" data-tab="event" class="on">Event</button>
+    <button type="button" data-tab="health">Health check</button>
+    <button type="button" data-tab="setup">Setup and handover</button>
   </nav>
 </header>
 
 <main>
-  <div id="update-bar" class="status warn row between" hidden><span id="update-text"></span><button id="update-go" class="btn">Install update</button></div>
+  <div id="update-bar" class="status warn row between" hidden><span id="update-text"></span><button type="button" id="update-go" class="btn">Install update</button></div>
   <div id="notes"></div><!-- messages show above every tab -->
   <section id="tab-event">
     <div id="idle" class="cards">
@@ -25,24 +25,24 @@
         <h2>Online event</h2>
         <p>The usual way. Opens the Host window and the Big Screen for the online website, and keeps a full copy on this
           laptop every 5 seconds, ready to take over if the internet fails.</p>
-        <button id="go-online" class="btn">Start online event</button>
+        <button type="button" id="go-online" class="btn">Start online event</button>
       </div>
       <div class="card big">
         <h2>Offline event</h2>
         <p>No internet needed. Everything runs on this laptop; phones join on the same wifi (or by the internet address
           when there is one).</p>
-        <button id="go-fresh" class="btn">New session</button>
-        <button id="go-resume" class="btn ghost">Resume last session</button>
+        <button type="button" id="go-fresh" class="btn">New session</button>
+        <button type="button" id="go-resume" class="btn ghost">Resume last session</button>
         <p class="muted small">New session saves the last one to the archive first. Resume carries on after a crash or power cut.</p>
       </div>
     </div>
     <div id="running" class="card" hidden>
       <div class="row between">
-        <div><h2 id="run-title"></h2><p id="run-sub" class="muted"></p></div>
+        <div><h2 id="run-title">Running event</h2><p id="run-sub" class="muted"></p></div>
         <div class="row">
-          <button id="show" class="btn ghost">Show the windows</button>
-          <button id="switch" class="btn warn" hidden>Switch to this laptop</button>
-          <button id="stop" class="btn danger">Stop event</button>
+          <button type="button" id="show" class="btn ghost">Show the windows</button>
+          <button type="button" id="switch" class="btn warn" hidden>Switch to this laptop</button>
+          <button type="button" id="stop" class="btn danger">Stop event</button>
         </div>
       </div>
       <div id="status" class="status"></div>
@@ -76,7 +76,7 @@
     <div class="card">
       <h2>Health check</h2>
       <p>Checks the online website and database, the versions, the host password and the laptop backup. Run it on the day before the event.</p>
-      <button id="run-health" class="btn">Run health check</button>
+      <button type="button" id="run-health" class="btn">Run health check</button>
       <ul id="health" class="checks"></ul>
     </div>
   </section>
@@ -84,17 +84,17 @@
   <section id="tab-setup" hidden>
     <form id="online" class="card">
       <h2>Online site</h2>
-      <label>Website address (Netlify)<input name="siteUrl" placeholder="https://phic2026-vote.netlify.app"></label>
+      <label>Website address (Netlify)<input name="siteUrl" placeholder="https://scoreo-live.netlify.app"></label>
       <label>Database address (Supabase → Project settings → API → Project URL)<input name="supabaseUrl" placeholder="https://xxxx.supabase.co"></label>
       <label>Database publishable key (never the secret key)<input name="supabaseKey" placeholder="sb_publishable_…"></label>
-      <button class="btn">Save</button>
+      <button type="submit" class="btn">Save</button>
       <p class="muted small">Filled in with the event's own site. Change these only if the college moves to another site.
         The host password is never saved: it is asked each time you start an online event.</p>
     </form>
     <div class="card">
       <h2>App updates</h2>
       <p id="upd-state" class="muted">Checking…</p>
-      <div class="row"><button id="upd-check" class="btn ghost">Check for updates</button><button id="upd-install" class="btn" hidden>Install update</button></div>
+      <div class="row"><button type="button" id="upd-check" class="btn ghost">Check for updates</button><button type="button" id="upd-install" class="btn" hidden>Install update</button></div>
       <p class="muted small">Updates come from the Pitch Poll download page. Your settings and archives stay.</p>
     </div>
     <div class="card">
@@ -105,7 +105,7 @@
     <div class="card">
       <h2>Archives</h2>
       <p>Every session is saved in <code id="archive-dir"></code>. Nothing there is ever deleted by Pitch Poll.</p>
-      <button id="open-archive" class="btn ghost">Open the archive folder</button>
+      <button type="button" id="open-archive" class="btn ghost">Open the archive folder</button>
     </div>
     <div class="card">
       <h2>Reports to the developer</h2>
@@ -115,7 +115,7 @@
         times). Phones appear only as anonymous codes. Nothing is sent while switched off.</p>
       <label class="row"><input type="checkbox" id="to-dev"> Send reports and archive copies to the developer</label>
       <p id="dev-state" class="muted small"></p>
-      <button id="send-now" class="btn ghost">Send now</button>
+      <button type="button" id="send-now" class="btn ghost">Send now</button>
     </div>
     <div class="card">
       <h2>Handover to the college (one time)</h2>
@@ -133,7 +133,7 @@
     <h2>Host password</h2>
     <p id="ask-text"></p>
     <input type="password" id="ask-pass" autocomplete="off" required>
-    <div class="row"><button class="btn" value="ok">Start</button><button class="btn ghost" value="cancel" formnovalidate>Cancel</button></div>
+    <div class="row"><button type="submit" class="btn" value="ok">Start</button><button type="submit" class="btn ghost" value="cancel" formnovalidate>Cancel</button></div>
   </form>
 </dialog>
 <script src="start.js"></script>

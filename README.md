@@ -30,7 +30,7 @@
 
 ## Branches and the single database
 
-- **`master` is the live site.** Merging into it deploys `phic2026-vote.netlify.app` and re-runs `supabase/schema.sql` on the Round 1 Supabase project (`xoxvpdpyxnlggovknqqs`).
+- **`master` is the live site.** Merging into it deploys `scoreo-live.netlify.app` and re-runs `supabase/schema.sql` on the Round 1 Supabase project (`xoxvpdpyxnlggovknqqs`).
 - **`next` is where all new work happens.** Pushing it deploys nothing. See [ADR-012](docs/decisions/ADR-012-two-branches-master-live-next-development.md).
 - **One database for every round.** The Round 1 project and site become the permanent home. Rounds are kept apart with **Start new event**, which archives the old session ([ADR-009](docs/decisions/ADR-009-one-database-for-every-round-audience-on-off-is-jury-weight-100.md)). The separate Round 2 project is retired after go-live.
 
@@ -124,7 +124,7 @@ npm run resume    # resume last local session (--resume)
 
 ## Code Signing & Downloads
 
-Windows desktop installers are available on [GitHub Releases](https://github.com/DrARaj/pitch-poll/releases).
+Windows desktop installers are available on [GitHub Releases](https://github.com/DrARaj/scoreo/releases).
 Free code signing on Windows is provided by [SignPath.io](https://signpath.io/), using a certificate by [SignPath Foundation](https://signpath.org/).
 
 ## Licence
